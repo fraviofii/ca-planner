@@ -9,5 +9,5 @@ if (!existsSync(server)) {
   process.exit(1);
 }
 process.env.CA_PLANNER_WEB_DIR ??= path.join(ROOT, "apps/web/out");
-process.env.HOSTNAME = process.env.CA_PLANNER_HOST ?? "127.0.0.1"; // sem login, só esta máquina
+process.env.HOSTNAME = process.env.CA_PLANNER_HOST ?? "127.0.0.1"; // por padrão, só esta máquina
 await import(server);

@@ -11,6 +11,7 @@ applyMigrations(dbFile, path.resolve(import.meta.dirname, "../prisma/migrations"
 
 process.env.DATABASE_URL = `file:${dbFile}`;
 process.env.CA_PLANNER_KEY_FILE = path.join(dir, ".secret-key");
+process.env.CA_PLANNER_MODE = "local"; // os testes de login trocam para "server"
 process.env.PLUGGY_BASE_URL = "http://pluggy.test";
 delete process.env.PLUGGY_CLIENT_ID;
 delete process.env.PLUGGY_CLIENT_SECRET;

@@ -8,6 +8,17 @@ export default {
   outputFileTracingRoot: ROOT,
   transpilePackages: ["@ca-planner/core"],
 
+  headers: async () => [
+    {
+      source: "/:path*",
+      headers: [
+        { key: "X-Frame-Options", value: "DENY" },
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "same-origin" },
+      ],
+    },
+  ],
+
   // Prisma e ExcelJS rodam como pacotes externos no servidor (não empacotar no bundle).
   serverExternalPackages: ["@prisma/client", "prisma", "exceljs"],
 };

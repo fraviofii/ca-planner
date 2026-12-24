@@ -1,4 +1,5 @@
 import type { Db } from "./db";
+import { isLocalMode } from "./mode";
 import { decrypt, encrypt } from "./secrets";
 
 export const SETTING_KEYS = {
@@ -47,7 +48,8 @@ export async function getPluggyCredentials(db: Db): Promise<{ creds: PluggyCrede
     getSetting(db, SETTING_KEYS.pluggyClientSecret),
   ]);
   if (clientId && clientSecret) return { creds: { clientId, clientSecret }, source: "db" };
-  if (process.env.PLUGGY_CLIENT_ID && process.env.PLUGGY_CLIENT_SECRET) {
+  // Num servidor o .env valeria para todo mundo: cada usuário usa as suas.
+  if (isLocalMode() && process.env.PLUGGY_CLIENT_ID && process.env.PLUGGY_CLIENT_SECRET) {
     return { creds: { clientId: process.env.PLUGGY_CLIENT_ID, clientSecret: process.env.PLUGGY_CLIENT_SECRET }, source: "env" };
   }
   return { creds: null, source: "none" };

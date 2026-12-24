@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { AccountDto, CategoryGroupDto } from "@ca-planner/core/client";
-import { ApiError } from "@ca-planner/core/client";
+import { ApiError, noticeSignedOut } from "@ca-planner/core/client";
 
 export type ExportFormat = "xlsx" | "csv" | "pdf";
 
@@ -73,6 +73,7 @@ export function ExportDialog({
     setError(null);
     try {
       const resp = await fetch(`/api/transactions/export?${query}`);
+      noticeSignedOut(resp);
       if (!resp.ok) {
         const body = (await resp.json().catch(() => ({}))) as { error?: string };
         throw new ApiError(body.error ?? `HTTP ${resp.status}`, resp.status);

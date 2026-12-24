@@ -5,7 +5,8 @@ Finance), guarda em um banco SQLite local e permite categorizar cada lançamento
 árvore de categorias própria (grupo › categoria).
 
 A interface é uma SPA estática e a API é um servidor à parte; o aplicativo de desktop
-(Electron) leva os dois dentro. **Ainda não há login:** não exponha o servidor na rede.
+(Electron) leva os dois dentro, sem login. O mesmo servidor também atende várias pessoas,
+cada uma com a sua conta (ver [Modo servidor](#modo-servidor)).
 
 Sucessor da skill `extrato-bancario` (`~/financas/SkillFinanceIntegrator`): o cliente da
 Pluggy foi portado de Python para TypeScript e o destino deixou de ser o Wallet — os
@@ -30,6 +31,9 @@ npm run db:seed               # categorias iniciais (pt-BR); idempotente
 |---|---|
 | `DATABASE_URL` | `file:../data/ca_planner.db` (relativo à pasta `prisma/`) |
 | `PLUGGY_CLIENT_ID` / `PLUGGY_CLIENT_SECRET` | opcional, retaguarda; o normal é cadastrar pela interface |
+| `CA_PLANNER_MODE` | `local` (sem login, só esta máquina; o padrão a partir desta pasta e no desktop) ou `server` (com login; o padrão do servidor construído) |
+| `PUBLIC_URL` | modo servidor; o endereço que as pessoas usam. Com `https`, o cookie passa a exigir conexão segura |
+| `TRUST_PROXY` | modo servidor; `true` só atrás de um proxy seu, para contar tentativas de login por endereço de rede |
 | `CA_PLANNER_KEY_FILE` | opcional; onde fica a chave que cifra os segredos (padrão `data/.secret-key`) |
 
 ### Credenciais da Pluggy
@@ -147,6 +151,26 @@ sincronizada, a conta é reconhecida e vinculada.
   devolve os lançamentos para "Sem categoria".
 - **Conexões** — cadastro de itens da Pluggy, sincronização por período (uma ou todas),
   contas de cada conexão (ativar/ignorar), importação de JSON e um registro da sessão.
+
+## Modo servidor
+
+```bash
+npm run build && npm run db:deploy
+CA_PLANNER_MODE=server npm start
+```
+
+Sem administrador, o servidor escreve no registro um link que cria o primeiro (vale por 24
+horas; reiniciar gera outro). Depois, em **Configurações › Usuários**, o administrador
+convida as pessoas e entrega a cada uma o seu link: convite vale 72 horas, troca de senha 1
+hora, e cada um funciona uma vez.
+
+- O administrador cuida das contas e não vê as finanças de ninguém. Mas quem controla a
+  máquina tem o banco e a chave, e poderia ler tudo.
+- Cada pessoa cadastra as próprias credenciais da Pluggy; as do `.env` são ignoradas.
+- A sessão acaba com 30 dias sem uso ou 90 no total. Trocar a senha encerra as outras.
+- Depois de 10 senhas erradas, a conta espera 15 minutos.
+- **Ainda não exponha na internet.** Em `http` a senha viaja aberta: use uma VPN. A imagem
+  Docker e o https vêm na próxima fase.
 
 ## De quem são os dados
 

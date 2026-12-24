@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useAuth } from "@/components/AuthGate";
 import { api, type CategoryGroupDto, type ConnectionDto } from "@ca-planner/core/client";
 
 interface Option {
@@ -12,6 +13,7 @@ interface Option {
 }
 
 export default function SettingsPage() {
+  const { user } = useAuth();
   const [categories, setCategories] = useState<{ groups: number; categories: number } | null>(null);
   const [connections, setConnections] = useState<{ connections: number; accounts: number } | null>(null);
 
@@ -38,6 +40,12 @@ export default function SettingsPage() {
       detail: connections && `${connections.connections} conexão(ões) · ${connections.accounts} conta(s)`,
     },
   ];
+  if (user) {
+    options.push({ href: "/configuracoes/conta", label: "Minha conta", description: "Trocar a senha e ver onde você está conectado.", detail: user.email });
+  }
+  if (user?.role === "ADMIN") {
+    options.push({ href: "/configuracoes/usuarios", label: "Usuários", description: "Convidar pessoas, gerar links de senha e mudar níveis.", detail: "Só administradores" });
+  }
 
   return (
     <div className="space-y-5">

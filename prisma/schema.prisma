@@ -33,6 +33,36 @@ model User {
   transactions   Transaction[]
   settings       Setting[]
   planItems      PlanItem[]
+  sessions       Session[]
+  tokens         PasswordToken[]
+}
+
+/// Uma entrada num navegador. O token só existe no cookie; aqui fica o hash dele.
+model Session {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String   @unique
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// Link de uso único para definir a senha: convite, senha esquecida ou o primeiro
+/// administrador (SETUP, que ainda não tem usuário). Só o hash é guardado.
+model PasswordToken {
+  id        String    @id @default(cuid())
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   String // INVITE | RESET | SETUP
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 /// Uma conexão banco↔usuário na Pluggy (um "item"). Um item pode ter várias contas.

@@ -101,7 +101,7 @@ async function startServer() {
 
   serverProcess = spawn(process.execPath, [PATHS.server], {
     cwd: path.dirname(PATHS.server),
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PORT: String(port), HOSTNAME: "127.0.0.1", CA_PLANNER_WEB_DIR: PATHS.web },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PORT: String(port), HOSTNAME: "127.0.0.1", CA_PLANNER_MODE: "local", CA_PLANNER_WEB_DIR: PATHS.web },
     stdio: ["ignore", "inherit", "inherit"],
   });
   serverProcess.on("exit", (code) => {

@@ -3,18 +3,25 @@ import { dayToDate } from "@test-shared/dates";
 
 type Handler = (req: Request, ctx: { params: Promise<any> }) => Promise<Response>;
 
+interface Init {
+  method?: string;
+  body?: unknown;
+  params?: Record<string, string>;
+  headers?: Record<string, string>;
+}
+
 /** Chama uma rota como o servidor chamaria e devolve estado e corpo. */
-export async function call(handler: unknown, url: string, init: { method?: string; body?: unknown; params?: Record<string, string> } = {}) {
+export async function call(handler: unknown, url: string, init: Init = {}) {
   const resp = await raw(handler, url, init);
   return { status: resp.status, body: strip(await resp.json()) as any };
 }
 
-export function raw(handler: unknown, url: string, { method = "GET", body, params = {} }: { method?: string; body?: unknown; params?: Record<string, string> } = {}) {
+export function raw(handler: unknown, url: string, { method = "GET", body, params = {}, headers = {} }: Init = {}) {
   const form = body instanceof FormData;
   const req = new Request(`http://localhost${url}`, {
     method,
     body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body),
-    headers: body === undefined || form ? undefined : { "Content-Type": "application/json" },
+    headers: body === undefined || form ? headers : { "Content-Type": "application/json", ...headers },
   });
   return (handler as Handler)(req, { params: Promise.resolve(params) });
 }

@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useAuth } from "./AuthGate";
 
 interface Item {
   href: string;
   label: string;
-  children?: Array<{ href: string; label: string }>;
+  children?: Array<{ href: string; label: string; show?: "signed-in" | "admin" }>;
 }
 
 const ITEMS: Item[] = [
@@ -20,12 +21,16 @@ const ITEMS: Item[] = [
     children: [
       { href: "/configuracoes/categorias", label: "Categorias" },
       { href: "/configuracoes/conexoes", label: "Conexões" },
+      { href: "/configuracoes/conta", label: "Minha conta", show: "signed-in" },
+      { href: "/configuracoes/usuarios", label: "Usuários", show: "admin" },
     ],
   },
 ];
 
 export function Nav() {
   const pathname = usePathname();
+  const { user } = useAuth();
+  const visible = (show?: "signed-in" | "admin") => !show || (show === "admin" ? user?.role === "ADMIN" : Boolean(user));
   // Quem tem subitens só acende no próprio caminho: o destaque fica com o subitem aberto.
   const isActive = (href: string, exact: boolean) => (exact || href === "/" ? pathname === href : pathname.startsWith(href));
 
@@ -34,7 +39,7 @@ export function Nav() {
       {ITEMS.map((it) => (
         <div key={it.href} className="flex flex-col gap-0.5">
           <NavLink href={it.href} label={it.label} active={isActive(it.href, Boolean(it.children))} />
-          {it.children?.map((child) => (
+          {it.children?.filter((child) => visible(child.show)).map((child) => (
             <NavLink key={child.href} href={child.href} label={child.label} active={isActive(child.href, false)} nested />
           ))}
         </div>

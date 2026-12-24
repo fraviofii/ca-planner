@@ -8,11 +8,18 @@ export class ApiError extends Error {
   }
 }
 
+/** Avisa a interface de que a sessão acabou; quem ouve é o AuthGate, que mostra o login. */
+export const SIGNED_OUT = "ca-planner:signed-out";
+export function noticeSignedOut(resp: Response) {
+  if (resp.status === 401) window.dispatchEvent(new Event(SIGNED_OUT));
+}
+
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(url, {
     ...init,
     headers: init?.body instanceof FormData ? init?.headers : { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
+  noticeSignedOut(resp);
   const body = await resp.json().catch(() => ({}));
   if (!resp.ok) throw new ApiError((body as { error?: string }).error ?? `HTTP ${resp.status}`, resp.status);
   return body as T;
@@ -219,4 +226,28 @@ export interface CashFlowResponse {
     ignoredPlan: { count: number; cents: number };
     unassignedPlan: { count: number; cents: number };
   } | null;
+}
+
+export interface MeDto {
+  id: string;
+  name: string;
+  email: string;
+  role: "USER" | "ADMIN";
+}
+
+export interface UserDto {
+  id: string;
+  name: string;
+  email: string | null;
+  role: "USER" | "ADMIN";
+  status: "ACTIVE" | "INVITED" | "DISABLED";
+  lastSeenAt: string | null;
+}
+
+export interface SessionDto {
+  id: string;
+  userAgent: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  current: boolean;
 }

@@ -16,8 +16,3 @@ export function localUserId(): Promise<string> {
     });
   return ready;
 }
-
-/** De quem é este pedido. Por enquanto só existe o usuário local; o login entra aqui. */
-export async function requestUserId(_req: Request): Promise<string> {
-  return localUserId();
-}

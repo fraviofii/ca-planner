@@ -13,6 +13,10 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 
 config({ path: path.join(ROOT, ".env"), quiet: true });
 
+// Da pasta do projeto o normal é usar sozinho, sem login. O servidor construído não passa
+// por aqui: lá, sem configuração nenhuma, o padrão é pedir login.
+process.env.CA_PLANNER_MODE ||= "local";
+
 const url = process.env.DATABASE_URL;
 if (url?.startsWith("file:")) {
   const [file, query] = url.slice("file:".length).split("?");

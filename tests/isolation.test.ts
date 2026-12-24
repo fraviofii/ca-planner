@@ -10,11 +10,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { dbFor } from "@test-server/db";
 import { prisma } from "@test-server/prisma";
 import { dayToDate } from "@test-shared/dates";
-import { isWrapped } from "@/with-user";
+import { createSession, sessionCookie } from "@test-server/auth/sessions";
+import { accessOf } from "@/with-user";
 import { raw, seed } from "./helpers";
 
-let caller = "beto";
-vi.mock("@test-server/owner", () => ({ requestUserId: async () => caller, localUserId: async () => caller, LOCAL_USER_ID: "local" }));
+let cookie = "";
 
 const API = path.resolve(import.meta.dirname, "../apps/api/src/app/api");
 const routes = readdirSync(API, { recursive: true, encoding: "utf8" })
@@ -82,24 +82,48 @@ const dump = async () =>
 const SECRETS = /Santander|ACME|Imobili|Conta corrente|Poupan|Cart[ãa]o|Aluguel|Moradia|Feira|"(cc|pp|con1|g1|t-\w+|p-\w+)"/;
 
 beforeEach(async () => {
-  caller = "beto";
+  process.env.CA_PLANNER_MODE = "server";
   await seed("ana");
-  await prisma.user.create({ data: { id: "beto", name: "Beto" } });
+  await prisma.user.create({ data: { id: "beto", name: "Beto", email: "beto@x.test" } });
+  cookie = sessionCookie(await createSession("beto", null)).split(";")[0]!;
   await prisma.planMatch.create({ data: { transactionId: "t-alu", itemId: "p-alu", day: dayToDate("2026-09-08") } });
   await prisma.setting.create({ data: { userId: "ana", key: "pluggy.clientId", value: "cliente-da-ana" } });
   vi.stubGlobal("fetch", async () => { throw new Error("rede proibida nos testes"); });
 });
 
-it("toda rota passa por withUser e tem caso aqui", async () => {
-  const found: string[] = [];
+/** Rotas que não leem finanças: quem pode chamá-las, e só. Testadas em auth.test.ts. */
+const OTHER: Record<string, string> = {
+  "auth/me GET": "public",
+  "auth/login POST": "public",
+  "auth/logout POST": "public",
+  "auth/link POST": "public",
+  "auth/link/check POST": "public",
+  "auth/password PUT": "account",
+  "auth/sessions GET": "account",
+  "auth/sessions DELETE": "account",
+  "admin/users GET": "admin",
+  "admin/users POST": "admin",
+  "admin/users/[id] PATCH": "admin",
+  "admin/users/[id] DELETE": "admin",
+  "admin/users/[id]/link POST": "admin",
+};
+
+it("toda rota tem um nível de acesso e um caso aqui; sem sessão, só as públicas atendem", async () => {
+  const found: Record<string, string | undefined> = {};
   for (const route of routes) {
     const mod = await load(route);
     for (const method of METHODS.filter((m) => m in mod)) {
-      found.push(`${route} ${method}`);
-      expect(isWrapped(mod[method]), `${route} ${method} sem withUser`).toBe(true);
+      const access = accessOf(mod[method]);
+      found[`${route} ${method}`] = access;
+      if (access === "public") continue;
+      const body = method === "GET" ? undefined : {};
+      for (const headers of [{}, { cookie: "ca_planner_session=inventado" }]) {
+        const r = await raw(mod[method], `/api/${route}`, { method, body, params: { id: "x" }, headers: headers as Record<string, string> });
+        expect(r.status, `${route} ${method} sem sessão`).toBe(401);
+      }
     }
   }
-  expect(found.sort()).toEqual(Object.keys(CALLS).sort());
+  expect(found).toEqual({ ...Object.fromEntries(Object.keys(CALLS).map((k) => [k, "user"])), ...OTHER });
 });
 
 describe("com os ids da Ana, o Beto recebe o mesmo que com ids inexistentes, e nada muda", () => {
@@ -109,7 +133,7 @@ describe("com os ids da Ana, o Beto recebe o mesmo que com ids inexistentes, e n
     const handler = (await load(route))[method];
     const send = async (swap: (s: string) => string) => {
       const body = c.body === undefined ? (method === "GET" || method === "DELETE" ? undefined : {}) : JSON.parse(swap(JSON.stringify(c.body)));
-      const r = await raw(handler, `/api/${route}?${swap(c.query ?? "")}`, { method, body, params: { id: swap(c.id ?? "") } });
+      const r = await raw(handler, `/api/${route}?${swap(c.query ?? "")}`, { method, body, params: { id: swap(c.id ?? "") }, headers: { cookie } });
       return { status: r.status, text: await r.text() };
     };
     const before = await dump();
@@ -175,7 +199,7 @@ describe("cliente restrito", () => {
 
 it("só o núcleo de acesso usa o cliente sem restrição", () => {
   const root = path.resolve(import.meta.dirname, "..");
-  const allowed = ["packages/core/src/server/db.ts", "packages/core/src/server/owner.ts"];
+  const allowed = ["auth/sessions.ts", "auth/users.ts", "db.ts", "owner.ts"].map((f) => `packages/core/src/server/${f}`);
   const users = ["apps/api/src", "packages/core/src"].flatMap((dir) =>
     readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".ts"))
