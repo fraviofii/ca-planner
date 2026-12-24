@@ -1,0 +1,13 @@
+{
+  "name": "ca-planner",
+  "version": "0.1.2",
+  "license": "MIT",
+  "private": true,
+  "description": "Gestão de finanças pessoais: coleta lançamentos bancários via Pluggy (Open Finance), guarda em SQLite e permite categorizar.",
+  "author": "Flavio de Castro Alves Filho",
+  "main": "main.cjs",
+  "devDependencies": {
+    "electron": "^44.2.0",
+    "electron-builder": "^26.15.3"
+  }
+}

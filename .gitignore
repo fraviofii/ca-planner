@@ -3,6 +3,7 @@ node_modules/
 .next/
 out/
 dist/
+.claude/worktrees/
 release/
 *.tsbuildinfo
 next-env.d.ts
@@ -10,6 +11,8 @@ next-env.d.ts
 # banco de dados local — dados financeiros, nunca versionar
 data/*.db
 data/*.db-journal
+data/*.db.antes-de-*
+data/backups/
 data/.secret-key
 
 # credenciais

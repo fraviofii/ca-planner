@@ -1,42 +1,24 @@
 /**
- * Prepara o servidor standalone para ir dentro do app.
+ * Confere e limpa o servidor standalone antes de ele ser empacotado.
  *
- * O `output: "standalone"` do Next monta o servidor e as dependências em
- * .next/standalone, mas deixa de fora os estáticos e o public/ — que ele espera encontrar
- * ao lado, no formato de uma instalação normal. Este passo junta as peças, para o
- * electron-builder só precisar copiar uma pasta.
+ * O Next copia os .env que encontra para dentro do standalone. Eles não podem viajar no
+ * app: apontam para o banco desta máquina e é onde as credenciais da Pluggy poderiam estar.
  */
-import { cpSync, existsSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
+import { ROOT } from "./env.mjs";
 
-const ROOT = process.cwd();
-const STANDALONE = path.join(ROOT, ".next", "standalone");
-
-if (!existsSync(path.join(STANDALONE, "server.js"))) {
-  console.error("Servidor standalone não encontrado. Rode `npm run build` antes.");
-  process.exit(1);
-}
-
-const staticSrc = path.join(ROOT, ".next", "static");
-const staticDest = path.join(STANDALONE, ".next", "static");
-rmSync(staticDest, { recursive: true, force: true });
-cpSync(staticSrc, staticDest, { recursive: true });
-console.log("estáticos copiados →", path.relative(ROOT, staticDest));
-
-// O Next copia o .env do projeto para dentro do standalone. Ele não pode viajar no app:
-// aponta para o banco desta máquina e é onde as credenciais da Pluggy poderiam estar.
-for (const name of [".env", ".env.local", ".env.production"]) {
-  const leaked = path.join(STANDALONE, name);
-  if (existsSync(leaked)) {
-    rmSync(leaked);
-    console.log("removido do servidor empacotado →", name);
+const STANDALONE = path.join(ROOT, "apps/api/.next/standalone");
+for (const required of [path.join(STANDALONE, "apps/api/server.js"), path.join(ROOT, "apps/web/out/index.html")]) {
+  if (!existsSync(required)) {
+    console.error(`Não encontrado: ${path.relative(ROOT, required)}. Rode \`npm run build\` antes.`);
+    process.exit(1);
   }
 }
 
-const publicSrc = path.join(ROOT, "public");
-if (existsSync(publicSrc)) {
-  const publicDest = path.join(STANDALONE, "public");
-  rmSync(publicDest, { recursive: true, force: true });
-  cpSync(publicSrc, publicDest, { recursive: true });
-  console.log("public copiado →", path.relative(ROOT, publicDest));
+for (const dir of [STANDALONE, path.join(STANDALONE, "apps/api")]) {
+  for (const name of readdirSync(dir).filter((n) => n.startsWith(".env"))) {
+    rmSync(path.join(dir, name));
+    console.log("removido do servidor empacotado →", path.relative(STANDALONE, path.join(dir, name)));
+  }
 }

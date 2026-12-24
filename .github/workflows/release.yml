@@ -1,5 +1,6 @@
-# Gera os instaladores de macOS, Windows e Linux quando uma tag de versão (v*) é
-# enviada, e os anexa à release dessa tag no GitHub.
+# Gera os instaladores de macOS, Windows e Linux e a imagem Docker quando uma tag de versão
+# (v*) é enviada. Os instaladores são anexados à release dessa tag no GitHub; a imagem vai
+# para ghcr.io com o mesmo número (e "latest", se não for uma versão de teste como -rc.1).
 #
 #   git tag -a v0.2.0 -m "Novidades: ..."   # a mensagem vira as notas da release
 #   git push origin v0.2.0
@@ -40,15 +41,15 @@ jobs:
           - name: macOS
             os: macos-latest
             platform: --mac
-            files: release/*.dmg
+            files: "*.dmg"
           - name: Windows
             os: windows-latest
             platform: --win
-            files: release/*.exe
+            files: "*.exe"
           - name: Linux
             os: ubuntu-latest
             platform: --linux
-            files: release/*.AppImage
+            files: "*.AppImage"
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -63,23 +64,24 @@ jobs:
           node-version: 24
           cache: npm
 
-      # O nome e a versão dos instaladores vêm do package.json; a tag manda.
+      # O nome e a versão dos instaladores vêm do apps/desktop/package.json; a tag manda.
       - name: Versão a partir da tag
         run: |
           VERSION="${TAG#v}"
-          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          npm version "$VERSION" --workspaces --include-workspace-root --no-git-tag-version --allow-same-version
           echo "Versão: $VERSION"
 
       - name: Dependências
         run: npm ci
 
-      - name: Build do Next e servidor standalone
-        run: |
-          npx next build
-          npm run pack:server
+      - name: Build da interface e do servidor
+        run: npm run build
 
-      - name: Instalador
-        run: npx electron-builder ${{ matrix.platform }} --publish never
+      - name: Instaladores (autônomo e Connect)
+        run: |
+          for config in electron-builder.config.cjs electron-builder.connect.config.cjs; do
+            npm exec -w ca-planner -- electron-builder --config "$config" ${{ matrix.platform }} --publish never
+          done
         env:
           # Sem certificado: não tenta assinar com o que houver no runner.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -87,8 +89,41 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.name }}
-          path: ${{ matrix.files }}
+          path: |
+            release/${{ matrix.files }}
+            release/connect/${{ matrix.files }}
           if-no-files-found: error
+
+  image:
+    name: Imagem Docker
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm version "${TAG#v}" --workspaces --include-workspace-root --no-git-tag-version --allow-same-version
+      # Só publica o que passou pela instalação completa.
+      - run: docker build -t ghcr.io/fraviofii/ca-planner:smoke . && bash scripts/docker-smoke.sh
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Entrar no ghcr.io
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Construir para Intel/AMD e ARM e publicar
+        run: |
+          TAGS=(-t "$IMAGE:${TAG#v}")
+          case "$TAG" in *-*) ;; *) TAGS+=(-t "$IMAGE:latest") ;; esac
+          docker buildx build --platform linux/amd64,linux/arm64 --push "${TAGS[@]}" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.version=${TAG#v}" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
 
   release:
     name: Publicar na release
@@ -109,6 +144,13 @@ jobs:
           path: dist
           pattern: installer-*
           merge-multiple: true
+
+      # Os do Connect vêm numa subpasta, e a release só aceita arquivos.
+      - name: Juntar os seis instaladores
+        run: |
+          find dist -mindepth 2 -type f -exec mv -n -t dist {} +
+          find dist -mindepth 1 -type d -empty -delete
+          test "$(find dist -maxdepth 1 -type f | wc -l)" = 6
 
       - name: Notas da release
         run: bash .github/scripts/release-notes.sh "$TAG" dist > notes.md && cat notes.md

@@ -35,14 +35,18 @@ fi
 echo
 echo "## Instaladores"
 echo
-echo "| Sistema | Arquivo |"
-echo "|---|---|"
+echo "**CA Planner** funciona sozinho, com os dados no seu computador. **CA Planner Connect**"
+echo "usa os dados de um servidor CA Planner (\`docs/servidor.md\`)."
+echo
+echo "| Aplicativo | Sistema | Arquivo |"
+echo "|---|---|---|"
 for f in "$DIST"/*; do
   name="$(basename "$f")"
+  case "$name" in *Connect*) app="CA Planner Connect" ;; *) app="CA Planner" ;; esac
   case "$name" in
-    *.dmg)      echo "| macOS (Apple Silicon) | \`$name\` |" ;;
-    *.exe)      echo "| Windows (64 bits) | \`$name\` |" ;;
-    *.AppImage) echo "| Linux (64 bits) | \`$name\` |" ;;
+    *.dmg)      echo "| $app | macOS (Apple Silicon) | \`$name\` |" ;;
+    *.exe)      echo "| $app | Windows (64 bits) | \`$name\` |" ;;
+    *.AppImage) echo "| $app | Linux (64 bits) | \`$name\` |" ;;
   esac
 done
 echo

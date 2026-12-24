@@ -11,25 +11,85 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/// Quem é dono dos dados. Tudo que é de alguém tem `userId`; as consultas passam pelo
+/// cliente restrito de packages/core/src/server/db.ts, que põe o dono em cada uma.
+///
+/// O app de desktop autônomo tem um usuário só, de id "local", sem e-mail nem senha: ele
+/// não serve para entrar num servidor.
+model User {
+  id           String    @id @default(cuid())
+  email        String?   @unique // em minúsculas; null só no usuário local
+  name         String
+  passwordHash String?
+  role         String    @default("USER") // USER | ADMIN
+  disabledAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  connections    Connection[]
+  accounts       Account[]
+  categoryGroups CategoryGroup[]
+  categories     Category[]
+  transactions   Transaction[]
+  settings       Setting[]
+  planItems      PlanItem[]
+  sessions       Session[]
+  tokens         PasswordToken[]
+}
+
+/// Uma entrada num navegador. O token só existe no cookie; aqui fica o hash dele.
+model Session {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String   @unique
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// Link de uso único para definir a senha: convite, senha esquecida ou o primeiro
+/// administrador (SETUP, que ainda não tem usuário). Só o hash é guardado.
+model PasswordToken {
+  id        String    @id @default(cuid())
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose   String // INVITE | RESET | SETUP
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
 /// Uma conexão banco↔usuário na Pluggy (um "item"). Um item pode ter várias contas.
 model Connection {
   id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   provider   String    @default("pluggy")
-  itemId     String    @unique
+  itemId     String
   nickname   String
-  status     String?   // último status reportado pela Pluggy (UPDATED, OUTDATED, LOGIN_ERROR...)
+  status     String? // último status reportado pela Pluggy (UPDATED, OUTDATED, LOGIN_ERROR...)
   lastSyncAt DateTime?
   lastError  String?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
   accounts Account[]
+
+  @@unique([userId, itemId])
 }
 
 /// Conta corrente, poupança ou cartão dentro de uma conexão.
 model Account {
   id           String      @id @default(cuid())
-  externalId   String      @unique // accountId da Pluggy
+  userId       String
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  externalId   String // accountId da Pluggy
   connectionId String?
   connection   Connection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
   name         String
@@ -46,20 +106,28 @@ model Account {
   transactions   Transaction[]
   planItems      PlanItem[]
   planExceptions PlanItemException[]
+
+  @@unique([userId, externalId])
 }
 
 model CategoryGroup {
   id        String   @id @default(cuid())
-  name      String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   categories Category[]
+
+  @@unique([userId, name])
 }
 
 model Category {
   id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   name      String
   groupId   String
   group     CategoryGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
@@ -75,59 +143,68 @@ model Category {
 }
 
 model Transaction {
-  id               String    @id @default(cuid())
-  externalId       String    @unique // id da transação na Pluggy
+  id               String     @id @default(cuid())
+  userId           String
+  user             User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  externalId       String // id da transação na Pluggy
   accountId        String
-  account          Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  date             DateTime  // meia-noite UTC do dia contábil
-  amountCents      Int       // com sinal: negativo = saiu dinheiro
+  account          Account    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  date             DateTime // meia-noite UTC do dia contábil
+  amountCents      Int // com sinal: negativo = saiu dinheiro
   description      String
   counterparty     String?
-  providerCategory String?   // categoria sugerida pela Pluggy — só dica, nunca decide
-  providerType     String?   // DEBIT | CREDIT
-  status           String?   // POSTED | PENDING
+  providerCategory String? // categoria sugerida pela Pluggy — só dica, nunca decide
+  providerType     String? // DEBIT | CREDIT
+  status           String? // POSTED | PENDING
   categoryId       String?
-  category         Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  isTransfer       Boolean   @default(false) // transferência entre contas próprias: fora dos totais
+  category         Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  isTransfer       Boolean    @default(false) // transferência entre contas próprias: fora dos totais
   planMatch        PlanMatch?
   notes            String?
-  raw              String?   // JSON original, para auditoria
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  raw              String? // JSON original, para auditoria
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
 
-  @@index([date])
+  @@unique([userId, externalId])
+  @@index([userId, date])
   @@index([accountId, date])
   @@index([categoryId])
 }
 
 /// Configurações da aplicação (chave → valor). Valores sensíveis são gravados cifrados
-/// (AES-256-GCM) com uma chave local que fica fora do banco — ver src/lib/secrets.ts.
+/// (AES-256-GCM) com uma chave local que fica fora do banco — ver packages/core/src/server/secrets.ts.
 model Setting {
-  key       String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String
   value     String
   encrypted Boolean  @default(false)
   updatedAt DateTime @updatedAt
+
+  @@id([userId, key])
 }
 
 /// Um item do planejamento mensal: um pagamento ou recebimento previsto.
 /// Não tem ligação com Transaction — o plano é só previsão.
 ///
 /// Quando `recurrence` não é NONE, a linha é a *regra* da série: as ocorrências dos
-/// meses seguintes são projetadas em tempo de leitura (ver src/lib/plan.ts), nunca
+/// meses seguintes são projetadas em tempo de leitura (ver packages/core/src/plan.ts), nunca
 /// gravadas. Alterar ou pular uma ocorrência gera um PlanItemException; alterar "esta
 /// e as futuras" fecha a regra em `endDay` e abre uma nova a partir do dia escolhido.
 model PlanItem {
   id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   description String
-  amountCents Int       // com sinal: negativo = pagamento, positivo = recebimento
-  startDay    DateTime  // primeira ocorrência (meia-noite UTC)
+  amountCents Int // com sinal: negativo = pagamento, positivo = recebimento
+  startDay    DateTime // primeira ocorrência (meia-noite UTC)
   recurrence  String    @default("NONE") // NONE | WEEKLY | BIWEEKLY | MONTHLY
   endDay      DateTime? // último dia em que a série ainda pode ocorrer (inclusive); null = sem fim
   categoryId  String?
   category    Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   accountId   String?
   account     Account?  @relation(fields: [accountId], references: [id], onDelete: SetNull)
-  paymentType String?   // DEBIT_AUTO | TRANSFER | BOLETO; null = não informado
+  paymentType String? // DEBIT_AUTO | TRANSFER | BOLETO; null = não informado
   status      String    @default("OPEN") // OPEN | SCHEDULED | DONE — ver PlanItemException
   notes       String?
   createdAt   DateTime  @default(now())
@@ -136,9 +213,11 @@ model PlanItem {
   exceptions PlanItemException[]
   matches    PlanMatch[]
 
-  @@index([startDay])
+  @@index([userId, startDay])
 }
 
+/// Não tem `userId`: é de quem for dono do item.
+///
 /// Uma ocorrência de uma série que foge à regra: pulada (`skipped`) ou com valores
 /// próprios. Quando não é pulada, guarda o valor *completo* da ocorrência — nunca
 /// um patch parcial —, para que "sem categoria" seja distinguível de "herda a regra".
@@ -149,7 +228,7 @@ model PlanItemException {
   id          String    @id @default(cuid())
   itemId      String
   item        PlanItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  day         DateTime  // dia da ocorrência original (meia-noite UTC)
+  day         DateTime // dia da ocorrência original (meia-noite UTC)
   skipped     Boolean   @default(false)
   description String?
   amountCents Int?
@@ -166,6 +245,8 @@ model PlanItemException {
   @@unique([itemId, day])
 }
 
+/// Não tem `userId`: é de quem for dono da transação.
+///
 /// Liga uma transação realizada à ocorrência do planejamento que ela cumpriu.
 ///
 /// Só existe quando o usuário marca à mão. O palpite automático — mesmo valor em
@@ -178,7 +259,7 @@ model PlanMatch {
   transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   itemId        String?
   item          PlanItem?   @relation(fields: [itemId], references: [id], onDelete: Cascade)
-  day           DateTime?   // dia da ocorrência casada
+  day           DateTime? // dia da ocorrência casada
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 

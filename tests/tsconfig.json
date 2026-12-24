@@ -1,0 +1,31 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@test-api/*": [
+        "../apps/api/src/app/api/*"
+      ],
+      "@test-shared/*": [
+        "../packages/core/src/*"
+      ],
+      "@test-server/*": [
+        "../packages/core/src/server/*"
+      ],
+      "@test-migrate": [
+        "../scripts/migrate.cjs"
+      ],
+      "@test-web-files": [
+        "../apps/api/src/serve-web.ts"
+      ],
+      "@/*": [
+        "../apps/api/src/*"
+      ]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "../vitest.config.mts",
+    "../scripts/*.ts",
+    "../prisma/seed.ts"
+  ]
+}

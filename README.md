@@ -4,8 +4,9 @@ Gestão de finanças pessoais. Coleta os lançamentos das contas bancárias via 
 Finance), guarda em um banco SQLite local e permite categorizar cada lançamento com uma
 árvore de categorias própria (grupo › categoria).
 
-Roda como página web (`next dev` / `next start`) e como aplicativo de desktop (Electron),
-usando o mesmo código e o mesmo banco.
+A interface é uma SPA estática e a API é um servidor à parte; o aplicativo de desktop
+(Electron) leva os dois dentro, sem login. O mesmo servidor também atende várias pessoas,
+cada uma com a sua conta (ver [Modo servidor](#modo-servidor)).
 
 Sucessor da skill `extrato-bancario` (`~/financas/SkillFinanceIntegrator`): o cliente da
 Pluggy foi portado de Python para TypeScript e o destino deixou de ser o Wallet — os
@@ -30,6 +31,9 @@ npm run db:seed               # categorias iniciais (pt-BR); idempotente
 |---|---|
 | `DATABASE_URL` | `file:../data/ca_planner.db` (relativo à pasta `prisma/`) |
 | `PLUGGY_CLIENT_ID` / `PLUGGY_CLIENT_SECRET` | opcional, retaguarda; o normal é cadastrar pela interface |
+| `CA_PLANNER_MODE` | `local` (sem login, só esta máquina; o padrão a partir desta pasta e no desktop) ou `server` (com login; o padrão do servidor construído) |
+| `PUBLIC_URL` | modo servidor; o endereço que as pessoas usam. Com `https`, o cookie passa a exigir conexão segura |
+| `TRUST_PROXY` | modo servidor; `true` só atrás de um proxy seu, para contar tentativas de login por endereço de rede |
 | `CA_PLANNER_KEY_FILE` | opcional; onde fica a chave que cifra os segredos (padrão `data/.secret-key`) |
 
 ### Credenciais da Pluggy
@@ -52,10 +56,13 @@ Os `itemId` de cada banco também ficam no banco, cadastrados na mesma tela.
 ## Uso
 
 ```bash
-npm run dev            # web: http://localhost:3000
-npm run electron:dev   # desktop em desenvolvimento (sobe o next dev e abre a janela)
-npm run electron       # desktop autônomo: next build + servidor embutido
-npm run build && npm start   # web em produção
+npm run dev            # http://localhost:3000 (a API fica em 127.0.0.1:3001)
+npm run electron:dev   # desktop em desenvolvimento (sobe os dois servidores e abre a janela)
+npm run electron       # desktop autônomo: build + servidor embutido
+npm run build && npm start   # build de produção, interface e API em http://127.0.0.1:3000
+npm test               # testes das regras e de todas as rotas, com um banco temporário
+npm run admin -- --help      # backup, restauração, importação e link de senha
+npm run typecheck      # tipos de todos os pacotes
 npm run dist           # empacota o app do macOS (.dmg em release/)
 npm run dist:win       # empacota o app do Windows (instalador .exe em release/)
 npm run dist:linux     # empacota o app do Linux (.AppImage em release/)
@@ -64,7 +71,7 @@ npm run dist:linux     # empacota o app do Linux (.AppImage em release/)
 ### App de desktop empacotado
 
 `npm run dist` gera `release/CA-Planner-<versão>-arm64.dmg` (Apple Silicon). Dentro do
-app vão o servidor Next em modo `standalone`, as migrações e o engine do Prisma — nada
+app vão a interface, o servidor Next em modo `standalone`, as migrações e o engine do Prisma — nada
 depende da pasta do projeto nem de `node_modules`.
 
 O app **não é assinado** (não há certificado Developer ID), então na primeira vez o macOS
@@ -72,10 +79,12 @@ pede o caminho mais longo: clique com o botão direito no app › **Abrir** › 
 
 Sem `.env` ao lado, o app guarda tudo em
 `~/Library/Application Support/CA Planner/`: `ca_planner.db` e a chave `.secret-key`
-(o nome da pasta vem do `app.setName` em `electron/main.cjs`). Um
+(o nome da pasta vem do `app.setName` em `apps/desktop/main.cjs`). Um
 banco novo nasce vazio — para levar o histórico desta pasta, copie os dois arquivos de
 `data/` para lá com o app fechado. As migrações pendentes são aplicadas na abertura, sem
-o CLI do Prisma (ver `electron/migrate.cjs`).
+o CLI do Prisma (ver `scripts/migrate.cjs`). Antes de migrar um banco que já tem dados, o
+app deixa uma cópia ao lado (`ca_planner.db.antes-de-…`), confere que nada sumiu e, se algo
+não bater, desfaz tudo. A cópia tem os mesmos dados bancários: apague quando não precisar.
 
 No Windows, `npm run dist:win` gera `release/CA-Planner-Setup-<versão>-x64.exe`. O instalador
 é por usuário (não pede administrador) e instala em `%LOCALAPPDATA%\Programs\ca-planner`. Os
@@ -144,6 +153,41 @@ sincronizada, a conta é reconhecida e vinculada.
 - **Conexões** — cadastro de itens da Pluggy, sincronização por período (uma ou todas),
   contas de cada conexão (ativar/ignorar), importação de JSON e um registro da sessão.
 
+## Modo servidor
+
+```bash
+npm run build && npm run db:deploy
+CA_PLANNER_MODE=server npm start
+```
+
+Sem administrador, o servidor escreve no registro um link que cria o primeiro (vale por 24
+horas; reiniciar gera outro). Depois, em **Configurações › Usuários**, o administrador
+convida as pessoas e entrega a cada uma o seu link: convite vale 72 horas, troca de senha 1
+hora, e cada um funciona uma vez.
+
+- O app não mostra ao administrador as finanças de ninguém. Mas confie em quem administra:
+  um link de troca de senha abre a conta da pessoa para quem o usar (ela percebe, porque a
+  senha antiga deixa de valer), e quem controla a máquina tem o banco e a chave.
+- Cada pessoa cadastra as próprias credenciais da Pluggy; as do `.env` são ignoradas.
+- A sessão acaba com 30 dias sem uso ou 90 no total. Trocar a senha encerra as outras.
+- Depois de 10 senhas erradas, a conta espera 15 minutos.
+
+Para deixar no ar, use a imagem Docker: [docs/servidor.md](docs/servidor.md) tem a
+instalação, HTTPS, atualização, backup e a importação do banco do desktop.
+
+O **CA Planner Connect** é um segundo app de desktop, só com as telas, que usa esse servidor
+(`npm run connect` abre a partir desta pasta; `npm run dist:connect -- --linux` gera o
+instalador). Ao mudar uma rota de um jeito que quebre um Connect já instalado, suba os
+números de `packages/core/src/api-version.json`.
+
+## De quem são os dados
+
+Todo registro tem dono (`userId`). As rotas não usam o Prisma direto: `withUser`
+(`apps/api/src/with-user.ts`) entrega um cliente preso a um usuário
+(`packages/core/src/server/db.ts`), que filtra cada consulta e recusa o que não conhece.
+Tabela nova precisa de uma regra lá; rota nova, de um caso em `tests/isolation.test.ts`.
+No app de desktop há um usuário só, o `local`, e ele nunca aparece.
+
 ## Decisões da v1
 
 - **Valores em centavos, inteiros, com sinal.** Negativo = saiu dinheiro, para qualquer
@@ -157,7 +201,7 @@ sincronizada, a conta é reconhecida e vinculada.
 - **Transferência entre contas próprias** é uma flag na transação, marcada automaticamente
   quando a Pluggy classifica como `Same person transfer` e editável. Lançamentos com a
   flag aparecem na lista mas ficam fora dos totais. Não há pareamento das duas pontas.
-- **Idempotência.** A chave é o `id` da transação na Pluggy (`externalId`, único). Repetir
+- **Idempotência.** A chave é o `id` da transação na Pluggy (`externalId`, único por usuário). Repetir
   um período atualiza valor/descrição/status e preserva categoria, flag e notas. Se o banco
   alterar um lançamento a ponto da Pluggy trocar o id, ele entra duplicado — a conferência
   grosseira por conta+data+valor da skill não foi trazida para não engolir lançamentos
@@ -170,23 +214,21 @@ sincronizada, a conta é reconhecida e vinculada.
 
 ## Estrutura
 
+Um workspace do npm:
+
 ```
-prisma/schema.prisma        modelo: Connection, Account, CategoryGroup, Category, Transaction
-prisma/seed.ts              categorias iniciais
-src/lib/pluggy/client.ts    cliente da Pluggy (auth, item, contas, /v2/transactions com cursor)
-src/lib/pluggy/normalize.ts conversão para o formato interno e convenção de sinal
-src/lib/sync.ts             sincronização de uma conexão → banco
-src/lib/settings.ts         configurações (credenciais da Pluggy) na tabela Setting
-src/lib/secrets.ts          cifra AES-256-GCM com chave local (data/.secret-key)
-src/lib/import-json.ts      importação dos JSON da skill
-src/lib/transaction-filters.ts  filtros da listagem, compartilhados com a exportação
-src/lib/export/*            geração dos arquivos: rows (consulta), csv, xlsx (ExcelJS), pdf (pdf-lib)
-src/app/api/*               rotas REST usadas pela interface
-src/app/(páginas)           Visão geral, Transações, Categorias, Conexões
-electron/main.cjs           janela + servidor Next (em processo, ou standalone no app)
-electron/migrate.cjs        aplica as migrações sem o CLI do Prisma (node:sqlite)
-scripts/pack-server.mjs     junta estáticos e public ao standalone antes de empacotar
+apps/web                    a interface: Next.js exportado como arquivos estáticos (SPA)
+apps/api                    a API: rotas REST em src/app/api; também entrega a interface (src/serve-web.ts)
+apps/desktop                os dois apps: main.cjs (autônomo: janela + servidor local) e connect.cjs + connect/
+packages/core/src           regras que rodam no navegador e no servidor: datas, valores, plano, tipos da API
+packages/core/src/server    só no servidor: acesso ao banco por usuário, sincronização, Pluggy, segredos, exportação
+prisma/                     schema, migrações e categorias iniciais
+scripts/env.mjs             carrega o .env da raiz e resolve o caminho do banco
+scripts/migrate.cjs         aplica as migrações sem o CLI do Prisma (node:sqlite)
+scripts/start.mjs           sobe o build de produção
+scripts/pack-server.mjs     confere o build e tira dele qualquer .env
 scripts/import-json.ts      importação por linha de comando
+tests/                      testes (Vitest)
 ```
 
 ## Próximos passos possíveis

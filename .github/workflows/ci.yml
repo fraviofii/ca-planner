@@ -1,0 +1,67 @@
+# Confere cada push: tipos, testes e se o app ainda se deixa empacotar nos três sistemas.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.task }}
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [typecheck, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run ${{ matrix.task }}
+
+  docker:
+    name: Imagem Docker (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: docker build -t ghcr.io/fraviofii/ca-planner:smoke .
+      - run: bash scripts/docker-smoke.sh
+
+  package:
+    name: Empacotar ${{ contains(matrix.config, 'connect') && 'Connect' || 'autônomo' }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        config: [electron-builder.config.cjs, electron-builder.connect.config.cjs]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Só a pasta do app, sem instalador: é o bastante para saber se nada ficou de fora.
+      - run: npm exec -w ca-planner -- electron-builder --config ${{ matrix.config }} --dir --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"

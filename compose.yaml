@@ -1,0 +1,60 @@
+# CA Planner num servidor seu. Guia: docs/servidor.md
+#
+#   docker compose up -d && docker compose logs app     # o link do primeiro administrador
+#
+# As opções vão num arquivo .env ao lado deste.
+name: ca-planner
+
+services:
+  app:
+    image: ghcr.io/fraviofii/ca-planner:${CA_PLANNER_VERSION:-latest}
+    restart: unless-stopped
+    init: true
+    # Por padrão só esta máquina. Para a rede de casa ou a VPN, ponha o IP desta máquina
+    # nela. O Docker passa por cima do firewall (ufw): evite 0.0.0.0.
+    ports:
+      - "${CA_PLANNER_BIND:-127.0.0.1}:${CA_PLANNER_PORT:-3000}:3000"
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      TZ: ${TZ:-America/Sao_Paulo}
+    volumes:
+      - data:/data
+      - key:/key
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # HTTPS com certificado automático: docker compose --profile https up -d
+  caddy:
+    image: caddy:2
+    profiles: [https]
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy:/data
+
+configs:
+  caddyfile:
+    content: |
+      ${PUBLIC_URL:-http://localhost} {
+        request_body {
+          max_size 50MB
+        }
+        header Strict-Transport-Security "max-age=31536000"
+        reverse_proxy app:3000
+      }
+
+volumes:
+  data:
+  key:
+  caddy:
