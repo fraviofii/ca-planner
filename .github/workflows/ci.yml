@@ -30,6 +30,21 @@ jobs:
       - run: npm ci
       - run: npm run ${{ matrix.task }}
 
+  docker:
+    name: Imagem Docker (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: docker build -t ghcr.io/fraviofii/ca-planner:smoke .
+      - run: bash scripts/docker-smoke.sh
+
   package:
     name: Empacotar (${{ matrix.os }})
     strategy:

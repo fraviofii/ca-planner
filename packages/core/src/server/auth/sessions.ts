@@ -1,5 +1,7 @@
 import { prisma } from "../prisma";
 import { publicUrl } from "../mode";
+import { AccountError } from "./error";
+import type { Verified } from "./users";
 import { hashToken, newToken } from "./tokens";
 
 const DAY = 86_400_000;
@@ -15,11 +17,20 @@ export interface AuthUser {
   sessionId: string;
 }
 
-export async function createSession(userId: string, userAgent: string | null): Promise<string> {
+/**
+ * Abre a sessão de quem acabou de provar a senha. Se nesse instante a senha foi trocada ou a
+ * conta desativada, não abre: senão quem perdeu o acesso continuaria dentro.
+ */
+export async function createSession(user: Verified, userAgent: string | null): Promise<string> {
   const token = newToken();
   const now = new Date();
   await prisma.session.deleteMany({ where: { OR: [{ lastSeenAt: { lt: new Date(+now - IDLE_MS) } }, { createdAt: { lt: new Date(+now - MAX_MS) } }] } });
-  await prisma.session.create({ data: { userId, tokenHash: hashToken(token), userAgent: userAgent?.slice(0, 300) ?? null, createdAt: now, lastSeenAt: now } });
+  await prisma.$transaction(async (tx) => {
+    // Grava primeiro: a partir daí a troca de senha espera esta transação acabar.
+    await tx.session.create({ data: { userId: user.id, tokenHash: hashToken(token), userAgent: userAgent?.slice(0, 300) ?? null, createdAt: now, lastSeenAt: now } });
+    const valid = await tx.user.count({ where: { id: user.id, passwordHash: user.passwordHash, disabledAt: null } });
+    if (!valid) throw new AccountError("E-mail ou senha incorretos.", 401);
+  });
   return token;
 }
 

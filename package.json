@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w @ca-planner/api\" \"npm run dev -w @ca-planner/web\"",
     "build": "concurrently -n web,api -c green,blue \"npm run build -w @ca-planner/web\" \"npm run build -w @ca-planner/api\" && node scripts/pack-server.mjs",
+    "build:admin": "esbuild scripts/admin.ts --bundle --platform=node --target=node24 --external:@prisma/client --outfile=dist/admin.cjs --log-level=warning",
+    "admin": "tsx --import ./scripts/env.mjs scripts/admin.ts",
     "start": "node scripts/start.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p tests",
     "test": "vitest run",
@@ -31,6 +33,7 @@
     "concurrently": "^10.0.5",
     "cross-env": "^7.0.3",
     "dotenv": "^17.4.2",
+    "esbuild": "^0.28.2",
     "prisma": "^6.19.3",
     "tsx": "^4.23.13",
     "typescript": "^5.9.0",

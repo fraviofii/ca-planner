@@ -8,7 +8,7 @@
  *
  * Um teste confere que nenhuma rota ficou de fora e qual é o nível de cada uma.
  */
-import { AccountError } from "@ca-planner/core/server/auth/users";
+import { AccountError } from "@ca-planner/core/server/auth/error";
 import { isLoopbackRequest, isSameOrigin } from "@ca-planner/core/server/auth/origin";
 import { readSession, type AuthUser } from "@ca-planner/core/server/auth/sessions";
 import { dbFor, type Db } from "@ca-planner/core/server/db";
@@ -22,6 +22,18 @@ const ACCESS = Symbol.for("ca-planner.access");
 
 const fail = (status: number, error: string) => Response.json({ error }, { status });
 
+/**
+ * O erro no registro do servidor, sem dados de ninguém: o Prisma põe na mensagem o registro
+ * inteiro que tentou gravar, entre a primeira linha e o motivo.
+ */
+function logError(req: Request, e: unknown) {
+  const error = e instanceof Error ? e : new Error(String(e));
+  const lines = error.message.split("\n").filter((l) => l.trim());
+  const message = error.name.startsWith("PrismaClient") && lines.length > 1 ? `${lines[0]} … ${lines.at(-1)}` : error.message;
+  const frames = (error.stack ?? "").split("\n").filter((l) => /^\s+at /.test(l));
+  console.error([`${req.method} ${new URL(req.url).pathname}: ${error.name}: ${message}`, ...frames].join("\n"));
+}
+
 /** O que vale para todas: de onde veio o pedido, erros de conta e nada em cache. */
 function route<P>(access: Access, handler: (req: Request, ctx: Context<P>) => Promise<Response>) {
   const wrapped = async (req: Request, ctx: Context<P>): Promise<Response> => {
@@ -32,8 +44,11 @@ function route<P>(access: Access, handler: (req: Request, ctx: Context<P>) => Pr
       try {
         resp = await handler(req, ctx);
       } catch (e) {
-        if (!(e instanceof AccountError)) throw e;
-        resp = fail(e.status, e.message);
+        if (e instanceof AccountError) resp = fail(e.status, e.message);
+        else {
+          logError(req, e);
+          resp = fail(500, "Erro inesperado no servidor.");
+        }
       }
     }
     if (!resp.headers.has("Cache-Control")) resp.headers.set("Cache-Control", "no-store");
@@ -78,8 +93,29 @@ export function accessOf(handler: unknown): Access | undefined {
   return typeof handler === "function" ? (handler as { [ACCESS]?: Access })[ACCESS] : undefined;
 }
 
+const MAX_BODY = 16 * 1024;
+
+/** Quem ainda não entrou não pode encher a memória do servidor: para de ler no limite. */
+async function limitedText(req: Request): Promise<string> {
+  if (!req.body) return "";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of req.body as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new AccountError("Pedido grande demais.", 413);
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 /** O corpo JSON como objeto; vazio se veio outra coisa. */
 export async function jsonBody(req: Request): Promise<Record<string, unknown>> {
-  const body: unknown = await req.json().catch(() => null);
+  const text = await limitedText(req);
+  let body: unknown = null;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    /* não era JSON */
+  }
   return body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
 }

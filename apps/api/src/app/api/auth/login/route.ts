@@ -17,6 +17,6 @@ export const POST = publicRoute(async (req) => {
   if (!user) return Response.json({ error: "E-mail ou senha incorretos." }, { status: 401 });
   clearAttempts(email);
   await endSession(req); // a sessão anterior deste navegador, se havia
-  const token = await createSession(user.id, req.headers.get("user-agent"));
+  const token = await createSession(user, req.headers.get("user-agent"));
   return Response.json({ ok: true }, { headers: { "Set-Cookie": sessionCookie(token) } });
 });

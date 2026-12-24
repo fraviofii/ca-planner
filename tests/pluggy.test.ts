@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as config from "@test-api/config/route";
 import * as credentials from "@test-api/settings/pluggy/route";
+import { withUser } from "@/with-user";
 import * as sync from "@test-api/connections/[id]/sync/route";
 import * as syncAll from "@test-api/connections/sync-all/route";
 import * as importRoute from "@test-api/import/route";
@@ -112,4 +113,16 @@ it("importa os JSON da skill e é idempotente", async () => {
   expect((await send()).body.results).toMatchObject([{ total: 2, created: 1, skipped: 1, accounts: ["Inter"] }, { errors: ["Arquivo não é JSON válido."] }]);
   expect((await send()).body.results[0]).toMatchObject({ created: 0, updated: 1 });
   expect((await prisma.transaction.findUniqueOrThrow({ where: { userId_externalId: { userId: "local", externalId: "j1" } } })).amountCents).toBe(-1050);
+});
+
+it("um registro que o banco recusa não leva os dados para a resposta nem para o registro do servidor", async () => {
+  const seen: string[] = [];
+  const spies = (["log", "error", "warn"] as const).map((m) => vi.spyOn(console, m).mockImplementation((...a) => void seen.push(a.join(" "))));
+  const route = withUser((db) => db.transaction.create({ data: { userId: "local", externalId: "z", accountId: "cc", date: new Date(), amountCents: 1, description: "SEGREDO", status: 5 as never } }) as never);
+  const r = await call(route, "/api/x", { method: "POST" });
+  spies.forEach((s) => s.mockRestore());
+  expect(r).toEqual({ status: 500, body: { error: "Erro inesperado no servidor." } });
+  expect(seen).toHaveLength(1);
+  expect(seen[0]).toMatch(/^POST \/api\/x: PrismaClientValidationError: .*transaction\.create.*Argument `status`/);
+  expect(seen[0]).not.toContain("SEGREDO");
 });

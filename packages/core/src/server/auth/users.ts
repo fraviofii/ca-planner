@@ -2,19 +2,13 @@
 import { prisma } from "../prisma";
 import { defaultCategoryRows } from "../default-categories";
 import { LOCAL_USER_ID } from "../owner";
+import { AccountError } from "./error";
 import { hashPassword, passwordProblem, verifyPassword } from "./passwords";
 import { hashToken, newToken } from "./tokens";
 
 const HOUR = 3_600_000;
 const LIFETIME = { INVITE: 72 * HOUR, RESET: HOUR, SETUP: 24 * HOUR } as const;
 export type LinkPurpose = keyof typeof LIFETIME;
-
-/** Erro que pode ser mostrado a quem chamou. */
-export class AccountError extends Error {
-  constructor(message: string, public status = 400) {
-    super(message);
-  }
-}
 
 export const isRole = (v: unknown): v is "USER" | "ADMIN" => v === "USER" || v === "ADMIN";
 
@@ -46,11 +40,17 @@ export async function hasActiveAdmin(): Promise<boolean> {
 
 // ------------------------------------------------------------------ entrar
 
+/** Quem acabou de provar a senha. O hash vai junto para a sessão só nascer se ele ainda valer. */
+export interface Verified {
+  id: string;
+  passwordHash: string;
+}
+
 /** Confere e-mail e senha. Devolve null para qualquer motivo, sem dizer qual. */
-export async function checkLogin(email: string, password: string): Promise<{ id: string } | null> {
+export async function checkLogin(email: string, password: string): Promise<Verified | null> {
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true, passwordHash: true, disabledAt: true } });
   const ok = await verifyPassword(password, user?.passwordHash);
-  return ok && user && !user.disabledAt ? { id: user.id } : null;
+  return ok && user?.passwordHash && !user.disabledAt ? { id: user.id, passwordHash: user.passwordHash } : null;
 }
 
 export async function changePassword(userId: string, current: string, next: unknown, keepSessionId: string): Promise<void> {
@@ -59,11 +59,13 @@ export async function changePassword(userId: string, current: string, next: unkn
   const problem = passwordProblem(next, user.email);
   if (problem) throw new AccountError(problem);
   const passwordHash = await hashPassword(next as string);
-  await prisma.$transaction([
-    prisma.user.update({ where: { id: userId }, data: { passwordHash } }),
-    prisma.session.deleteMany({ where: { userId, id: { not: keepSessionId } } }),
-    prisma.passwordToken.deleteMany({ where: { userId } }),
-  ]);
+  await prisma.$transaction(async (tx) => {
+    // Só troca a senha que foi conferida: um link usado neste meio-tempo prevalece.
+    const changed = await tx.user.updateMany({ where: { id: userId, passwordHash: user.passwordHash, disabledAt: null }, data: { passwordHash } });
+    if (changed.count !== 1) throw new AccountError("A senha mudou enquanto isso. Entre de novo.", 409);
+    await tx.session.deleteMany({ where: { userId, id: { not: keepSessionId } } });
+    await tx.passwordToken.deleteMany({ where: { userId } });
+  });
 }
 
 // ------------------------------------------------------------------- links
@@ -99,7 +101,7 @@ export async function describeLink(token: unknown): Promise<{ purpose: LinkPurpo
 }
 
 /** Usa o link: define a senha (e cria o administrador, no primeiro). Devolve o usuário. */
-export async function redeemLink(token: unknown, input: { password?: unknown; name?: unknown; email?: unknown }): Promise<{ id: string; email: string }> {
+export async function redeemLink(token: unknown, input: { password?: unknown; name?: unknown; email?: unknown }): Promise<Verified & { email: string }> {
   const link = await findLink(token);
   if (!link) throw new AccountError(BAD_LINK, 410);
   const setup = link.purpose === "SETUP";
@@ -117,11 +119,11 @@ export async function redeemLink(token: unknown, input: { password?: unknown; na
         // Marcar como usado é o que decide a corrida entre dois cliques no mesmo link.
         const used = await tx.passwordToken.updateMany({ where: { id: link.id, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
         if (used.count !== 1) throw new AccountError(BAD_LINK, 410);
-        if (setup) return { id: await insertUser(tx, { email, name, role: "ADMIN", passwordHash }), email };
+        if (setup) return { id: await insertUser(tx, { email, name, role: "ADMIN", passwordHash }), email, passwordHash };
         const updated = await tx.user.updateMany({ where: { id: link.userId!, disabledAt: null }, data: { passwordHash } });
         if (updated.count !== 1) throw new AccountError(BAD_LINK, 410);
         await tx.session.deleteMany({ where: { userId: link.userId! } });
-        return { id: link.userId!, email };
+        return { id: link.userId!, email, passwordHash };
       });
     } catch (e) {
       if (isDuplicate(e)) throw new AccountError("Já existe um usuário com esse e-mail.", 409);
@@ -180,11 +182,17 @@ async function findUser(id: string) {
   return user;
 }
 
-/** Convite novo para quem ainda não entrou; troca de senha para quem já tem uma. */
-export async function issueUserLink(id: string): Promise<{ token: string; purpose: LinkPurpose }> {
+/**
+ * Convite novo para quem ainda não entrou; troca de senha para quem já tem uma.
+ *
+ * Um link de troca dá acesso à conta da pessoa, então `confirm` decide se quem pede pode
+ * mesmo: a rota confere a senha do administrador, e uma sessão esquecida aberta não basta.
+ */
+export async function issueUserLink(id: string, confirm?: () => Promise<void>): Promise<{ token: string; purpose: LinkPurpose }> {
   const user = await findUser(id);
   if (user.disabledAt) throw new AccountError("Reative o usuário antes de gerar um link.", 409);
   const purpose = user.passwordHash ? "RESET" : "INVITE";
+  if (purpose === "RESET") await confirm?.();
   return { token: await issueToken(purpose, id), purpose };
 }
 

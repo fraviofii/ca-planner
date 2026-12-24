@@ -16,3 +16,9 @@ export function localUserId(): Promise<string> {
     });
   return ready;
 }
+
+export const databaseResponds = () =>
+  prisma.user.findFirst({ select: { id: true } }).then(
+    () => true,
+    () => false,
+  );

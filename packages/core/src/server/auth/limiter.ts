@@ -3,15 +3,17 @@
  * apenas zera a contagem.
  *
  * Conta por e-mail e, atrás de um proxy confiável (TRUST_PROXY), também por endereço de
- * rede. Sem proxy o endereço vem de um cabeçalho que o próprio visitante escolhe, então no
- * lugar dele há um limite geral.
+ * rede. Sem proxy o endereço vem de um cabeçalho que o próprio visitante escolhe, e um
+ * limite geral deixaria qualquer um impedir todos de entrar; ali o que protege a máquina é
+ * a fila curta de passwords.ts.
  */
 import { createHash } from "node:crypto";
+import { isIPv6 } from "node:net";
 
 const WINDOW_MS = 15 * 60_000;
 const PER_ACCOUNT = 10;
 const PER_ADDRESS = 30;
-const OVERALL = 200;
+const MAX_ENTRIES = 20_000;
 
 const attempts = new Map<string, { count: number; since: number }>();
 
@@ -19,7 +21,10 @@ function hit(key: string, max: number): boolean {
   const now = Date.now();
   const entry = attempts.get(key);
   if (!entry || now - entry.since >= WINDOW_MS) {
+    attempts.delete(key); // volta para o fim da fila de descarte
     attempts.set(key, { count: 1, since: now });
+    // Cheio de e-mails inventados: saem os mais antigos.
+    if (attempts.size > MAX_ENTRIES) attempts.delete(attempts.keys().next().value!);
     return true;
   }
   if (entry.count >= max) return false;
@@ -27,21 +32,25 @@ function hit(key: string, max: number): boolean {
   return true;
 }
 
-function prune() {
-  if (attempts.size < 5_000) return;
-  const now = Date.now();
-  for (const [key, entry] of attempts) if (now - entry.since >= WINDOW_MS) attempts.delete(key);
-}
-
 const accountKey = (email: string) => `conta:${createHash("sha256").update(email).digest("hex")}`;
+
+/** Em IPv6 cada casa recebe um bloco /64 inteiro: conta o bloco, não o endereço. */
+export function addressKey(address: string): string {
+  const ip = address.split("%")[0]!;
+  if (!isIPv6(ip) || ip.includes(".")) return ip.replace(/^::ffff:/i, "");
+  const [head = "", tail] = ip.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const full = tail === undefined ? left : [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
+  return full.slice(0, 4).map((h) => parseInt(h, 16).toString(16)).join(":") + "::/64";
+}
 
 /** Registra a tentativa *antes* de conferir a senha; false = passou do limite. */
 export function allowAttempt(req: Request, email: string): boolean {
-  prune();
   // O último endereço da lista é o que o nosso proxy viu; os anteriores são do visitante.
   const address = process.env.TRUST_PROXY === "true" ? req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() : null;
-  const shared = address ? hit(`rede:${address}`, PER_ADDRESS) : hit("geral", OVERALL);
-  return shared && hit(accountKey(email), PER_ACCOUNT);
+  if (address && !hit(`rede:${addressKey(address)}`, PER_ADDRESS)) return false;
+  return hit(accountKey(email), PER_ACCOUNT);
 }
 
 /** Entrou: as tentativas erradas daquela conta deixam de contar. */

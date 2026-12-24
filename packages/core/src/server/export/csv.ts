@@ -14,16 +14,16 @@ export function buildCsv(data: ExportData): Buffer {
     lines.push(
       [
         formatDay(r.day),
-        r.accountName,
-        r.bankName ?? "",
-        r.description,
-        r.counterparty ?? "",
-        r.groupName ?? "",
-        r.categoryName ?? "",
+        text(r.accountName),
+        text(r.bankName),
+        text(r.description),
+        text(r.counterparty),
+        text(r.groupName),
+        text(r.categoryName),
         decimal(r.amountCents),
         r.isTransfer ? "sim" : "não",
-        r.status ?? "",
-        r.notes ?? "",
+        text(r.status),
+        text(r.notes),
       ]
         .map(cell)
         .join(";"),
@@ -37,7 +37,16 @@ function decimal(cents: number): string {
   return (cents / 100).toFixed(2).replace(".", ",");
 }
 
+/**
+ * O texto vem de fora (quem manda um Pix escolhe a descrição), e o Excel executa como
+ * fórmula o que começa com um destes sinais. O apóstrofo faz dele um texto.
+ */
+function text(value: string | null): string {
+  const v = (value ?? "").trim();
+  return /^[=+\-@]/.test(v) ? `'${v}` : v;
+}
+
 function cell(value: string): string {
-  const v = value.replace(/\r?\n/g, " ").trim();
+  const v = value.replace(/\r\n|\r|\n/g, " ").trim();
   return /[";]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }

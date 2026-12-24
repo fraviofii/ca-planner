@@ -11,6 +11,7 @@ import { hashPassword } from "@test-server/auth/passwords";
 import { prisma } from "@test-server/prisma";
 import { call } from "./helpers";
 import { freshServer, GOOD, NAME, goodHash, browser, send, addUser, signIn, whoAmI, later, HOUR } from "./auth-helpers";
+import { createSession } from "@test-server/auth/sessions";
 
 beforeEach(freshServer);
 
@@ -139,10 +140,54 @@ describe("limite de tentativas", () => {
     for (let i = 0; i < 30; i++) expect(allowAttempt(from(`10.0.0.${i}, 5.5.5.5`), `a${i}@x`)).toBe(true);
     expect(allowAttempt(from("10.0.0.99, 5.5.5.5"), "b@x")).toBe(false);
     expect(allowAttempt(from("6.6.6.6"), "b@x")).toBe(true);
+    // Um bloco IPv6 de casa conta como um endereço só.
+    for (let i = 0; i < 30; i++) expect(allowAttempt(from(`2001:db8:1:2::${i.toString(16)}`), `d${i}@x`)).toBe(true);
+    expect(allowAttempt(from("2001:0db8:0001:0002:ffff::1"), "e@x")).toBe(false);
+    expect(allowAttempt(from("2001:db8:1:3::1"), "e@x")).toBe(true);
     delete process.env.TRUST_PROXY;
-    resetLimiter();
-    for (let i = 0; i < 200; i++) expect(allowAttempt(from(`7.7.7.${i}`), `c${i}@x`)).toBe(true);
-    expect(allowAttempt(from("8.8.8.8"), "d@x")).toBe(false);
+    // Sem proxy, e-mails inventados não impedem ninguém de entrar.
+    for (let i = 0; i < 500; i++) expect(allowAttempt(from("5.5.5.5"), `c${i}@x`)).toBe(true);
+  });
+});
+
+describe("abuso", () => {
+  it("fila de senhas curta: o excesso é recusado na hora, e quem está na fila é atendido", async () => {
+    await addUser("ana");
+    const all = await Promise.all(Array.from({ length: 40 }, (_, i) => signIn(i ? `x${i}` : "ana")));
+    const count = (status: number) => all.filter((r) => r.status === status).length;
+    expect([count(200), count(401), count(503)]).toEqual([1, 21, 18]);
+  }, 30_000);
+
+  it("corpo enorme é recusado sem ser lido inteiro", async () => {
+    let sent = 0;
+    const body = new ReadableStream({ pull: (c) => { sent += 1024; c.enqueue(new Uint8Array(1024)); } }); // sem fim
+    const req = new Request("http://localhost/", { method: "POST", body, headers: { host: "localhost" }, duplex: "half" } as RequestInit);
+    expect((await login.POST(req, { params: Promise.resolve({}) })).status).toBe(413);
+    expect(sent).toBeLessThan(64 * 1024);
+  });
+
+  it("um login conferido com a senha antiga não vira sessão depois da troca", async () => {
+    await addUser("ana");
+    const verified = { id: "ana", passwordHash: goodHash };
+    await createSession(verified, null);
+    await prisma.user.update({ where: { id: "ana" }, data: { passwordHash: "outro" } });
+    await expect(createSession(verified, null)).rejects.toMatchObject({ status: 401 });
+    await prisma.user.update({ where: { id: "ana" }, data: { passwordHash: goodHash, disabledAt: new Date() } });
+    await expect(createSession(verified, null)).rejects.toMatchObject({ status: 401 });
+    expect(await prisma.session.count()).toBe(1);
+  });
+
+  it("o app de desktop só atende a própria janela", async () => {
+    process.env.CA_PLANNER_MODE = "local";
+    process.env.CA_PLANNER_LOCAL_TOKEN = "sorteado";
+    const get = (headers: Record<string, string>) => send(browser(), categories.GET, "GET", undefined, { headers });
+    try {
+      expect((await get({})).status).toBe(403);
+      expect((await get({ "x-ca-planner-local": "outro" })).status).toBe(403);
+      expect((await get({ "x-ca-planner-local": "sorteado" })).status).toBe(200);
+    } finally {
+      delete process.env.CA_PLANNER_LOCAL_TOKEN;
+    }
   });
 });
 

@@ -52,8 +52,26 @@ export async function upsertTransaction(
   return "created";
 }
 
-/** Sincroniza uma conexão no período [from, to] (dias AAAA-MM-DD). Só contas BANK. */
+// No global porque o Next pode carregar este módulo mais de uma vez. Basta enquanto houver
+// um servidor só.
+const running = ((globalThis as { caPlannerSyncs?: Set<string> }).caPlannerSyncs ??= new Set<string>());
+
+/** Uma sincronização por conexão de cada vez: duas juntas gravariam os mesmos lançamentos. */
 export async function syncConnection(db: Db, connectionId: string, from: string, to: string): Promise<SyncResult> {
+  const conn = await db.connection.findUniqueOrThrow({ where: { id: connectionId }, select: { nickname: true } });
+  if (running.has(connectionId)) {
+    return { connectionId, nickname: conn.nickname, ok: false, error: "Esta conexão já está sendo sincronizada.", accounts: 0, created: 0, updated: 0, from, to };
+  }
+  running.add(connectionId);
+  try {
+    return await runSync(db, connectionId, from, to);
+  } finally {
+    running.delete(connectionId);
+  }
+}
+
+/** Sincroniza uma conexão no período [from, to] (dias AAAA-MM-DD). Só contas BANK. */
+async function runSync(db: Db, connectionId: string, from: string, to: string): Promise<SyncResult> {
   const conn = await db.connection.findUniqueOrThrow({ where: { id: connectionId } });
   const result: SyncResult = { connectionId, nickname: conn.nickname, ok: false, accounts: 0, created: 0, updated: 0, from, to };
 

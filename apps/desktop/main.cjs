@@ -18,7 +18,7 @@
  * O banco fica onde o .env mandar (DATABASE_URL). Sem .env — que é o caso do app
  * empacotado —, usa a pasta userData do sistema.
  */
-const { app, BrowserWindow, shell, dialog } = require("electron");
+const { app, BrowserWindow, session, shell, dialog } = require("electron");
 
 // Sem isto o Electron nomeia a pasta de dados pelo `name` do package.json ("ca-planner").
 // O nome de exibição é o que o usuário procura em ~/Library/Application Support.
@@ -27,6 +27,7 @@ const path = require("node:path");
 const http = require("node:http");
 const net = require("node:net");
 const fs = require("node:fs");
+const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 
 const PACKAGED = app.isPackaged;
@@ -92,6 +93,8 @@ function freePort() {
  * ELECTRON_RUN_AS_NODE.
  */
 let serverProcess = null;
+/** Só a janela deste app conhece; o servidor recusa quem não o envia (ver auth/origin.ts). */
+const LOCAL_TOKEN = crypto.randomBytes(32).toString("hex");
 async function startServer() {
   if (!fs.existsSync(PATHS.server)) {
     throw new Error(PACKAGED ? `Servidor não encontrado em ${PATHS.server}.` : "Build não encontrado. Rode `npm run build` antes (ou use `npm run electron`).");
@@ -101,7 +104,7 @@ async function startServer() {
 
   serverProcess = spawn(process.execPath, [PATHS.server], {
     cwd: path.dirname(PATHS.server),
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PORT: String(port), HOSTNAME: "127.0.0.1", CA_PLANNER_MODE: "local", CA_PLANNER_WEB_DIR: PATHS.web },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", PORT: String(port), HOSTNAME: "127.0.0.1", CA_PLANNER_MODE: "local", CA_PLANNER_LOCAL_TOKEN: LOCAL_TOKEN, CA_PLANNER_WEB_DIR: PATHS.web },
     stdio: ["ignore", "inherit", "inherit"],
   });
   serverProcess.on("exit", (code) => {
@@ -163,6 +166,9 @@ app.whenReady().then(async () => {
     if (!url) {
       ensureDatabase();
       url = await startServer();
+      session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [`${url}/*`] }, ({ requestHeaders }, callback) => {
+        callback({ requestHeaders: { ...requestHeaders, "x-ca-planner-local": LOCAL_TOKEN } });
+      });
     }
     console.log(`CA Planner em ${url} — banco: ${DB_FILE}`);
     createWindow(url);

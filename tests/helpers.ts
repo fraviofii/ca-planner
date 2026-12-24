@@ -21,7 +21,7 @@ export function raw(handler: unknown, url: string, { method = "GET", body, param
   const req = new Request(`http://localhost${url}`, {
     method,
     body: body === undefined ? undefined : form ? (body as FormData) : JSON.stringify(body),
-    headers: body === undefined || form ? headers : { "Content-Type": "application/json", ...headers },
+    headers: body === undefined || form ? { host: "localhost", ...headers } : { host: "localhost", "Content-Type": "application/json", ...headers },
   });
   return (handler as Handler)(req, { params: Promise.resolve(params) });
 }

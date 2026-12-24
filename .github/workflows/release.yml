@@ -1,5 +1,6 @@
-# Gera os instaladores de macOS, Windows e Linux quando uma tag de versão (v*) é
-# enviada, e os anexa à release dessa tag no GitHub.
+# Gera os instaladores de macOS, Windows e Linux e a imagem Docker quando uma tag de versão
+# (v*) é enviada. Os instaladores são anexados à release dessa tag no GitHub; a imagem vai
+# para ghcr.io com o mesmo número (e "latest", se não for uma versão de teste como -rc.1).
 #
 #   git tag -a v0.2.0 -m "Novidades: ..."   # a mensagem vira as notas da release
 #   git push origin v0.2.0
@@ -87,6 +88,37 @@ jobs:
           name: installer-${{ matrix.name }}
           path: ${{ matrix.files }}
           if-no-files-found: error
+
+  image:
+    name: Imagem Docker
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm version "${TAG#v}" --workspaces --include-workspace-root --no-git-tag-version --allow-same-version
+      # Só publica o que passou pela instalação completa.
+      - run: docker build -t ghcr.io/fraviofii/ca-planner:smoke . && bash scripts/docker-smoke.sh
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Entrar no ghcr.io
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Construir para Intel/AMD e ARM e publicar
+        run: |
+          TAGS=(-t "$IMAGE:${TAG#v}")
+          case "$TAG" in *-*) ;; *) TAGS+=(-t "$IMAGE:latest") ;; esac
+          docker buildx build --platform linux/amd64,linux/arm64 --push "${TAGS[@]}" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.version=${TAG#v}" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
 
   release:
     name: Publicar na release

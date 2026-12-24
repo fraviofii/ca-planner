@@ -84,8 +84,8 @@ const SECRETS = /Santander|ACME|Imobili|Conta corrente|Poupan|Cart[ãa]o|Aluguel
 beforeEach(async () => {
   process.env.CA_PLANNER_MODE = "server";
   await seed("ana");
-  await prisma.user.create({ data: { id: "beto", name: "Beto", email: "beto@x.test" } });
-  cookie = sessionCookie(await createSession("beto", null)).split(";")[0]!;
+  await prisma.user.create({ data: { id: "beto", name: "Beto", email: "beto@x.test", passwordHash: "x" } });
+  cookie = sessionCookie(await createSession({ id: "beto", passwordHash: "x" }, null)).split(";")[0]!;
   await prisma.planMatch.create({ data: { transactionId: "t-alu", itemId: "p-alu", day: dayToDate("2026-09-08") } });
   await prisma.setting.create({ data: { userId: "ana", key: "pluggy.clientId", value: "cliente-da-ana" } });
   vi.stubGlobal("fetch", async () => { throw new Error("rede proibida nos testes"); });
@@ -93,6 +93,7 @@ beforeEach(async () => {
 
 /** Rotas que não leem finanças: quem pode chamá-las, e só. Testadas em auth.test.ts. */
 const OTHER: Record<string, string> = {
+  "health GET": "public",
   "auth/me GET": "public",
   "auth/login POST": "public",
   "auth/logout POST": "public",
@@ -199,7 +200,7 @@ describe("cliente restrito", () => {
 
 it("só o núcleo de acesso usa o cliente sem restrição", () => {
   const root = path.resolve(import.meta.dirname, "..");
-  const allowed = ["auth/sessions.ts", "auth/users.ts", "db.ts", "owner.ts"].map((f) => `packages/core/src/server/${f}`);
+  const allowed = ["admin/import-db.ts", "auth/sessions.ts", "auth/users.ts", "db.ts", "owner.ts"].map((f) => `packages/core/src/server/${f}`);
   const users = ["apps/api/src", "packages/core/src"].flatMap((dir) =>
     readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".ts"))

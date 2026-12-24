@@ -1,0 +1,22 @@
+# Só entra o que a construção usa. Dados bancários e segredos nunca podem ir para a imagem.
+*
+!package.json
+!package-lock.json
+!tsconfig.base.json
+!apps
+!packages
+!prisma
+!scripts
+!docker
+**/node_modules
+**/.next
+**/out
+**/dist
+**/release
+**/*.tsbuildinfo
+**/.env*
+**/*.db
+**/*.db-*
+**/*.db.*
+**/.secret-key
+**/data

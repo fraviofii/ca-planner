@@ -22,6 +22,7 @@ export default function UsersPage() {
   const [link, setLink] = useState<IssuedLink | null>(null);
   const [form, setForm] = useState({ name: "", email: "", role: "USER" });
   const [busy, setBusy] = useState(false);
+  const [resetting, setResetting] = useState<{ user: UserDto; current: string } | null>(null);
   const [removing, setRemoving] = useState<{ user: UserDto; typed: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -56,10 +57,11 @@ export default function UsersPage() {
     });
   };
 
-  const newLink = (u: UserDto) =>
+  const newLink = (u: UserDto, current?: string) =>
     run(async () => {
-      const r = await api<{ token: string; purpose: "INVITE" | "RESET" }>(`/api/admin/users/${u.id}/link`, { method: "POST" });
+      const r = await api<{ token: string; purpose: "INVITE" | "RESET" }>(`/api/admin/users/${u.id}/link`, { method: "POST", body: JSON.stringify({ current }) });
       setLink({ name: u.name, url: linkUrl(r.token), purpose: r.purpose });
+      setResetting(null);
     });
 
   const patch = (u: UserDto, data: object) => run(() => api(`/api/admin/users/${u.id}`, { method: "PATCH", body: JSON.stringify(data) }));
@@ -87,6 +89,40 @@ export default function UsersPage() {
       <ErrorBox message={error} />
 
       {link && <LinkBox link={link} onClose={() => setLink(null)} />}
+
+      {resetting && (
+        <form
+          className="card space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            newLink(resetting.user, resetting.current);
+          }}
+        >
+          <h2 className="font-semibold">Link de senha para {resetting.user.name}</h2>
+          <p className="text-sm">
+            Quem abrir o link define uma senha nova e entra na conta desta pessoa. Gere só a pedido dela. A senha atual continua valendo até o link ser
+            usado.
+          </p>
+          <Field
+            label="A sua senha, para confirmar"
+            type="password"
+            name="current"
+            autoComplete="current-password"
+            autoFocus
+            required
+            value={resetting.current}
+            onChange={(e) => setResetting({ ...resetting, current: e.target.value })}
+          />
+          <div className="flex gap-2">
+            <button className="btn btn-primary" type="submit" disabled={busy}>
+              Gerar link
+            </button>
+            <button className="btn" type="button" onClick={() => setResetting(null)}>
+              Cancelar
+            </button>
+          </div>
+        </form>
+      )}
 
       {removing && (
         <form className="card space-y-3 border-rose-300" onSubmit={remove}>
@@ -162,7 +198,7 @@ export default function UsersPage() {
                 <td className="py-2">
                   <div className="flex justify-end gap-1">
                     {u.status !== "DISABLED" && (
-                      <button className="btn btn-sm" disabled={busy} onClick={() => newLink(u)}>
+                      <button className="btn btn-sm" disabled={busy} onClick={() => (u.status === "INVITED" ? newLink(u) : setResetting({ user: u, current: "" }))}>
                         {u.status === "INVITED" ? "Novo convite" : "Link de senha"}
                       </button>
                     )}

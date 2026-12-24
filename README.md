@@ -61,6 +61,7 @@ npm run electron:dev   # desktop em desenvolvimento (sobe os dois servidores e a
 npm run electron       # desktop autônomo: build + servidor embutido
 npm run build && npm start   # build de produção, interface e API em http://127.0.0.1:3000
 npm test               # testes das regras e de todas as rotas, com um banco temporário
+npm run admin -- --help      # backup, restauração, importação e link de senha
 npm run typecheck      # tipos de todos os pacotes
 npm run dist           # empacota o app do macOS (.dmg em release/)
 npm run dist:win       # empacota o app do Windows (instalador .exe em release/)
@@ -164,13 +165,15 @@ horas; reiniciar gera outro). Depois, em **Configurações › Usuários**, o ad
 convida as pessoas e entrega a cada uma o seu link: convite vale 72 horas, troca de senha 1
 hora, e cada um funciona uma vez.
 
-- O administrador cuida das contas e não vê as finanças de ninguém. Mas quem controla a
-  máquina tem o banco e a chave, e poderia ler tudo.
+- O app não mostra ao administrador as finanças de ninguém. Mas confie em quem administra:
+  um link de troca de senha abre a conta da pessoa para quem o usar (ela percebe, porque a
+  senha antiga deixa de valer), e quem controla a máquina tem o banco e a chave.
 - Cada pessoa cadastra as próprias credenciais da Pluggy; as do `.env` são ignoradas.
 - A sessão acaba com 30 dias sem uso ou 90 no total. Trocar a senha encerra as outras.
 - Depois de 10 senhas erradas, a conta espera 15 minutos.
-- **Ainda não exponha na internet.** Em `http` a senha viaja aberta: use uma VPN. A imagem
-  Docker e o https vêm na próxima fase.
+
+Para deixar no ar, use a imagem Docker: [docs/servidor.md](docs/servidor.md) tem a
+instalação, HTTPS, atualização, backup e a importação do banco do desktop.
 
 ## De quem são os dados
 

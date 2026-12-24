@@ -1,4 +1,5 @@
 /** Senhas com scrypt, do próprio Node. Cada conta leva uns 0,3 s e 128 MB, de propósito. */
+import { AccountError } from "./error";
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from "node:crypto";
 
 const LOG_N = 17;
@@ -20,10 +21,12 @@ export function passwordProblem(password: unknown, email?: string | null): strin
 
 // Poucas contas ao mesmo tempo: muitas tentativas juntas esgotariam a memória.
 const MAX_PARALLEL = 2;
+const MAX_WAITING = 20;
 let running = 0;
 const waiting: Array<() => void> = [];
 
 async function derive(password: string, salt: Buffer, logN: number, r: number, p: number, length: number): Promise<Buffer> {
+  if (running >= MAX_PARALLEL && waiting.length >= MAX_WAITING) throw new AccountError("Servidor ocupado. Tente de novo em instantes.", 503);
   if (running >= MAX_PARALLEL) await new Promise<void>((resolve) => waiting.push(resolve));
   else running++;
   try {

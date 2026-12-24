@@ -83,3 +83,10 @@ it("segredos: ida e volta, e nunca em claro", () => {
   expect(stored).not.toContain("segredo");
   expect(decrypt(stored)).toBe("segredo");
 });
+
+it("csv: texto de fora nunca vira fórmula; o valor negativo continua número", async () => {
+  const { buildCsv } = await import("@test-server/export/csv");
+  const row = { day: "2026-09-10", accountName: "Conta", bankName: null, description: '=HYPERLINK("https://x";"oi")', counterparty: "@SUM(A1)", groupName: null, categoryName: "+1", amountCents: -1234, isTransfer: false, status: null, notes: "-1\r=2" };
+  const line = buildCsv({ rows: [row] } as never).toString("utf8").split("\r\n")[1];
+  expect(line).toBe(`10/09/2026;Conta;;"'=HYPERLINK(""https://x"";""oi"")";'@SUM(A1);;'+1;-12,34;não;;'-1 =2`);
+});

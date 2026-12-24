@@ -10,4 +10,9 @@ if (!existsSync(server)) {
 }
 process.env.CA_PLANNER_WEB_DIR ??= path.join(ROOT, "apps/web/out");
 process.env.HOSTNAME = process.env.CA_PLANNER_HOST ?? "127.0.0.1"; // por padrão, só esta máquina
+const loopback = ["127.0.0.1", "localhost", "::1"].includes(process.env.HOSTNAME);
+if (process.env.CA_PLANNER_MODE === "local" && !loopback) {
+  console.error(`CA_PLANNER_HOST=${process.env.HOSTNAME} abriria os dados para a rede sem login. Use CA_PLANNER_MODE=server.`);
+  process.exit(1);
+}
 await import(server);

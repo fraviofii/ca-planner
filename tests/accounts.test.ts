@@ -72,7 +72,7 @@ describe("links", () => {
     await addUser("chefe", "ADMIN");
     await addUser("ana");
     const { b } = await signIn("chefe");
-    const issue = async () => (await send(b, userLink.POST, "POST", undefined, { id: "ana" })).body;
+    const issue = async () => (await send(b, userLink.POST, "POST", { current: GOOD }, { id: "ana" })).body;
     const first = await issue();
     const second = await issue();
     expect(second.purpose).toBe("RESET");
@@ -89,13 +89,26 @@ describe("links", () => {
     await addUser("ana");
     const ana = await signIn("ana");
     const { b } = await signIn("chefe");
-    const { token } = (await send(b, userLink.POST, "POST", undefined, { id: "ana" })).body;
+    const { token } = (await send(b, userLink.POST, "POST", { current: GOOD }, { id: "ana" })).body;
     expect((await send(browser(), check.POST, "POST", { token })).body).toEqual({ purpose: "RESET", name: "ana", email: "ana@x.test" });
     expect((await send(browser(), link.POST, "POST", { token, password: OTHER })).status).toBe(200);
     expect(await whoAmI(ana.b)).toBeNull();
     expect((await signIn("ana")).status).toBe(401);
     expect((await signIn("ana", OTHER)).status).toBe(200);
   });
+});
+
+it("link de senha exige a senha do administrador; convite não", async () => {
+  await addUser("chefe", "ADMIN");
+  await addUser("ana");
+  await prisma.user.create({ data: { id: "nova", name: "nova", email: "nova@x.test" } });
+  const { b } = await signIn("chefe");
+  const ask = (id: string, body?: unknown) => send(b, userLink.POST, "POST", body, { id });
+  expect((await ask("ana")).status).toBe(400);
+  expect((await ask("ana", { current: "errada" })).status).toBe(403);
+  expect(await prisma.passwordToken.count()).toBe(0);
+  expect((await ask("ana", { current: GOOD })).body.purpose).toBe("RESET");
+  expect((await ask("nova")).body.purpose).toBe("INVITE");
 });
 
 describe("minha conta", () => {
@@ -158,11 +171,11 @@ describe("administração", () => {
     await addUser("ana");
     const ana = (await signIn("ana")).b;
     const { b } = await signIn("chefe");
-    const { token } = (await send(b, userLink.POST, "POST", undefined, { id: "ana" })).body;
+    const { token } = (await send(b, userLink.POST, "POST", { current: GOOD }, { id: "ana" })).body;
     expect((await send(b, oneUser.PATCH, "PATCH", { disabled: true }, { id: "ana" })).status).toBe(200);
     expect(await whoAmI(ana)).toBeNull();
     expect((await send(browser(), link.POST, "POST", { token, password: OTHER })).status).toBe(410);
-    expect((await send(b, userLink.POST, "POST", undefined, { id: "ana" })).status).toBe(409);
+    expect((await send(b, userLink.POST, "POST", { current: GOOD }, { id: "ana" })).status).toBe(409);
     await send(b, oneUser.PATCH, "PATCH", { disabled: false }, { id: "ana" });
     expect(await whoAmI(ana)).toBeNull(); // precisa entrar de novo
     expect((await signIn("ana")).status).toBe(200);

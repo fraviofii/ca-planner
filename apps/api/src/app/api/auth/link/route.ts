@@ -11,6 +11,6 @@ export const POST = publicRoute(async (req) => {
   const user = await redeemLink(body.token, body);
   clearAttempts(user.email);
   await endSession(req);
-  const token = await createSession(user.id, req.headers.get("user-agent"));
+  const token = await createSession(user, req.headers.get("user-agent"));
   return Response.json({ ok: true }, { headers: { "Set-Cookie": sessionCookie(token) } });
 });
