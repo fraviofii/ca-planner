@@ -45,7 +45,7 @@ db.exec("BEGIN");
 for (let i = 0; i < 20000; i++) add.run(`t${i}`, `e${i}`, Date.UTC(2026, 0, 1 + (i % 300)), -100 - i, "x".repeat(800));
 db.exec("COMMIT");
 JS
-dc exec -T app ca-planner import-db --file - --user chefe@x.test < "$tmp/desktop.db" > "$tmp/import"
+dc exec -T app ca-planner import-db --file - --user chefe@x.test < "$tmp/desktop.db" > "$tmp/import" || { cat "$tmp/import"; fail "comando de importação"; }
 grep -q 'Transações: 20000 · -R\$.2.019.900,00' "$tmp/import" || { cat "$tmp/import"; fail "importação"; }
 ok "20 mil transações importadas pela entrada padrão, com a soma certa"
 dc exec -T app ca-planner import-db --file - --user chefe@x.test < "$tmp/desktop.db" 2>/dev/null && fail "importou duas vezes"

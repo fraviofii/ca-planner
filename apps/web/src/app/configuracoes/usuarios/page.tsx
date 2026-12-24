@@ -12,7 +12,12 @@ const STATUS = {
 } as const;
 
 type IssuedLink = { name: string; url: string; purpose: "INVITE" | "RESET" };
-const linkUrl = (token: string) => `${window.location.origin}/definir-senha#${token}`;
+
+/** No Connect as telas têm um endereço só delas; o link precisa ser o do servidor. */
+async function linkUrl(token: string): Promise<string> {
+  const origin = window.caPlanner?.isConnect ? (await api<{ server: string }>("/connect/state")).server : window.location.origin;
+  return `${origin}/definir-senha#${token}`;
+}
 
 export default function UsersPage() {
   const { user: me } = useAuth();
@@ -52,7 +57,7 @@ export default function UsersPage() {
     e.preventDefault();
     run(async () => {
       const r = await api<{ token: string }>("/api/admin/users", { method: "POST", body: JSON.stringify(form) });
-      setLink({ name: form.name, url: linkUrl(r.token), purpose: "INVITE" });
+      setLink({ name: form.name, url: await linkUrl(r.token), purpose: "INVITE" });
       setForm({ name: "", email: "", role: "USER" });
     });
   };
@@ -60,7 +65,7 @@ export default function UsersPage() {
   const newLink = (u: UserDto, current?: string) =>
     run(async () => {
       const r = await api<{ token: string; purpose: "INVITE" | "RESET" }>(`/api/admin/users/${u.id}/link`, { method: "POST", body: JSON.stringify({ current }) });
-      setLink({ name: u.name, url: linkUrl(r.token), purpose: r.purpose });
+      setLink({ name: u.name, url: await linkUrl(r.token), purpose: r.purpose });
       setResetting(null);
     });
 

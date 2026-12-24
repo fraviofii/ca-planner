@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Regras e acesso a dados. A raiz roda no navegador e no servidor; server/ só no servidor.",
   "exports": {
+    "./api-version.json": "./src/api-version.json",
     "./server/*": "./src/server/*.ts",
     "./*": "./src/*.ts"
   },

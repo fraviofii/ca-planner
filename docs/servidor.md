@@ -42,6 +42,21 @@ HTTPS.
 | `TRUST_PROXY` | `true` só atrás de um proxy seu | `false` |
 | `TZ` | fuso, que decide quando começa o dia seguinte | `America/Sao_Paulo` |
 
+## CA Planner Connect
+
+Quem preferir um aplicativo ao navegador instala o **CA Planner Connect**, que vem em cada
+[release](https://github.com/fraviofii/ca-planner/releases) para macOS, Windows e Linux. Na
+primeira vez ele pede o endereço do servidor (o de `PUBLIC_URL`) e depois o mesmo e-mail e
+senha da web. Funciona só com conexão.
+
+- Convive com o app autônomo no mesmo computador; os dados dos dois são separados.
+- A sessão fica cifrada pelo cofre de senhas do sistema. No Linux sem um cofre, ela dura até
+  fechar o app.
+- Endereço em `http` só na rede de casa ou na VPN, e com aviso.
+- Se o servidor e o aplicativo forem de versões que não se entendem, ele diz qual dos dois
+  atualizar.
+- Convites e trocas de senha se abrem no navegador.
+
 ## HTTPS
 
 Com um domínio apontado para a máquina e as portas 80 e 443 abertas, o Caddy obtém e renova

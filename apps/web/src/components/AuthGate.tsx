@@ -60,10 +60,13 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     return (
       <Centered>
         <div className="card space-y-3 text-sm">
-          <p>Não foi possível falar com o servidor: {state.message}</p>
-          <button className="btn btn-primary" onClick={load}>
-            Tentar de novo
-          </button>
+          <p>{state.message}</p>
+          <div className="flex items-center gap-4">
+            <button className="btn btn-primary" onClick={load}>
+              Tentar de novo
+            </button>
+            <ChangeServer />
+          </div>
         </div>
       </Centered>
     );
@@ -72,6 +75,9 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     return (
       <Centered>
         <LoginForm onSignedIn={load} />
+        <div className="mt-3">
+          <ChangeServer />
+        </div>
       </Centered>
     );
   }
@@ -103,6 +109,15 @@ function SignedInAs({ user, signOut }: { user: MeDto; signOut: () => Promise<voi
       {error && <p className="mt-1 text-xs text-rose-700">{error}</p>}
     </div>
   );
+}
+
+/** Só no CA Planner Connect; a página é do próprio app, por isso um link comum. */
+function ChangeServer() {
+  return window.caPlanner?.isConnect ? (
+    <a className="text-sm text-sky-700 hover:underline" href="/connect/">
+      Trocar de servidor
+    </a>
+  ) : null;
 }
 
 function Brand() {

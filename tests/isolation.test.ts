@@ -93,6 +93,7 @@ beforeEach(async () => {
 
 /** Rotas que não leem finanças: quem pode chamá-las, e só. Testadas em auth.test.ts. */
 const OTHER: Record<string, string> = {
+  "about GET": "public",
   "health GET": "public",
   "auth/me GET": "public",
   "auth/login POST": "public",

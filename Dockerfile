@@ -37,8 +37,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -
  && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn* /opt/yarn* \
  && install -d -o node -g node -m 700 /data /key
 WORKDIR /app
-COPY --from=build /out/ ./
-COPY docker/ca-planner /usr/local/bin/ca-planner
+COPY --from=build --chmod=a+rX /out/ ./
+COPY --chmod=755 docker/ca-planner /usr/local/bin/ca-planner
 
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

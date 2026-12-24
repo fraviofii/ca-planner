@@ -29,6 +29,7 @@ module.exports = {
   files: [
     "main.cjs",
     "preload.cjs",
+    "window.cjs",
     "package.json",
     "!node_modules/**/*",
   ],

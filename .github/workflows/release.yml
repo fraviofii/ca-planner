@@ -41,15 +41,15 @@ jobs:
           - name: macOS
             os: macos-latest
             platform: --mac
-            files: release/*.dmg
+            files: "*.dmg"
           - name: Windows
             os: windows-latest
             platform: --win
-            files: release/*.exe
+            files: "*.exe"
           - name: Linux
             os: ubuntu-latest
             platform: --linux
-            files: release/*.AppImage
+            files: "*.AppImage"
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -77,8 +77,11 @@ jobs:
       - name: Build da interface e do servidor
         run: npm run build
 
-      - name: Instalador
-        run: npm exec -w ca-planner -- electron-builder --config electron-builder.config.cjs ${{ matrix.platform }} --publish never
+      - name: Instaladores (autônomo e Connect)
+        run: |
+          for config in electron-builder.config.cjs electron-builder.connect.config.cjs; do
+            npm exec -w ca-planner -- electron-builder --config "$config" ${{ matrix.platform }} --publish never
+          done
         env:
           # Sem certificado: não tenta assinar com o que houver no runner.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -86,7 +89,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.name }}
-          path: ${{ matrix.files }}
+          path: |
+            release/${{ matrix.files }}
+            release/connect/${{ matrix.files }}
           if-no-files-found: error
 
   image:

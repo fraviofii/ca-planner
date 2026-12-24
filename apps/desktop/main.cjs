@@ -18,7 +18,7 @@
  * O banco fica onde o .env mandar (DATABASE_URL). Sem .env — que é o caso do app
  * empacotado —, usa a pasta userData do sistema.
  */
-const { app, BrowserWindow, session, shell, dialog } = require("electron");
+const { app, BrowserWindow, session, dialog } = require("electron");
 
 // Sem isto o Electron nomeia a pasta de dados pelo `name` do package.json ("ca-planner").
 // O nome de exibição é o que o usuário procura em ~/Library/Application Support.
@@ -28,6 +28,7 @@ const http = require("node:http");
 const net = require("node:net");
 const fs = require("node:fs");
 const crypto = require("node:crypto");
+const { createWindow } = require("./window.cjs");
 const { spawn } = require("node:child_process");
 
 const PACKAGED = app.isPackaged;
@@ -135,29 +136,8 @@ function waitFor(url, timeoutMs) {
   });
 }
 
-function createWindow(url) {
-  const win = new BrowserWindow({
-    width: 1400,
-    height: 900,
-    minWidth: 960,
-    minHeight: 600,
-    title: "CA Planner",
-    webPreferences: {
-      preload: path.join(__dirname, "preload.cjs"),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
-  // Links externos (Meu Pluggy, Dashboard) abrem no navegador do sistema.
-  win.webContents.setWindowOpenHandler(({ url: target }) => {
-    if (!target.startsWith(url)) {
-      shell.openExternal(target);
-      return { action: "deny" };
-    }
-    return { action: "allow" };
-  });
-  win.loadURL(url);
-  return win;
+function openWindow(url) {
+  createWindow({ title: "CA Planner", home: url }).loadURL(url);
 }
 
 app.whenReady().then(async () => {
@@ -171,9 +151,9 @@ app.whenReady().then(async () => {
       });
     }
     console.log(`CA Planner em ${url} — banco: ${DB_FILE}`);
-    createWindow(url);
+    openWindow(url);
     app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) createWindow(url);
+      if (BrowserWindow.getAllWindows().length === 0) openWindow(url);
     });
   } catch (e) {
     dialog.showErrorBox("CA Planner não conseguiu iniciar", String(e && e.message ? e.message : e));

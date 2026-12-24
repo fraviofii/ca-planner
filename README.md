@@ -175,6 +175,11 @@ hora, e cada um funciona uma vez.
 Para deixar no ar, use a imagem Docker: [docs/servidor.md](docs/servidor.md) tem a
 instalação, HTTPS, atualização, backup e a importação do banco do desktop.
 
+O **CA Planner Connect** é um segundo app de desktop, só com as telas, que usa esse servidor
+(`npm run connect` abre a partir desta pasta; `npm run dist:connect -- --linux` gera o
+instalador). Ao mudar uma rota de um jeito que quebre um Connect já instalado, suba os
+números de `packages/core/src/api-version.json`.
+
 ## De quem são os dados
 
 Todo registro tem dono (`userId`). As rotas não usam o Prisma direto: `withUser`
@@ -214,7 +219,7 @@ Um workspace do npm:
 ```
 apps/web                    a interface: Next.js exportado como arquivos estáticos (SPA)
 apps/api                    a API: rotas REST em src/app/api; também entrega a interface (src/serve-web.ts)
-apps/desktop                app autônomo: main.cjs (janela + servidor local) e a configuração do instalador
+apps/desktop                os dois apps: main.cjs (autônomo: janela + servidor local) e connect.cjs + connect/
 packages/core/src           regras que rodam no navegador e no servidor: datas, valores, plano, tipos da API
 packages/core/src/server    só no servidor: acesso ao banco por usuário, sincronização, Pluggy, segredos, exportação
 prisma/                     schema, migrações e categorias iniciais

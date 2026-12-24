@@ -11,7 +11,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle:
 function device(agent: string | null): string {
   if (!agent) return "Aparelho desconhecido";
   const find = (options: Array<[RegExp, string]>) => options.find(([re]) => re.test(agent))?.[1];
-  const browser = find([[/Edg\//, "Edge"], [/OPR\//, "Opera"], [/Electron\//, "CA Planner"], [/Firefox\//, "Firefox"], [/Chrome\//, "Chrome"], [/Safari\//, "Safari"]]);
+  const browser = find([[/CAPlannerConnect\//, "CA Planner Connect"], [/Edg\//, "Edge"], [/OPR\//, "Opera"], [/Electron\//, "CA Planner"], [/Firefox\//, "Firefox"], [/Chrome\//, "Chrome"], [/Safari\//, "Safari"]]);
   const system = find([[/iPhone|iPad/, "iOS"], [/Android/, "Android"], [/Windows/, "Windows"], [/Mac OS/, "macOS"], [/Linux/, "Linux"]]);
   return [browser, system].filter(Boolean).join(" · ") || agent.slice(0, 60);
 }

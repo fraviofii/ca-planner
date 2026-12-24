@@ -14,8 +14,17 @@ export function noticeSignedOut(resp: Response) {
   if (resp.status === 401) window.dispatchEvent(new Event(SIGNED_OUT));
 }
 
+/** O erro do navegador quando não há resposta ("Failed to fetch") não diz nada a ninguém. */
+async function send(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new ApiError("Sem resposta do servidor. Confira a conexão e tente de novo.", 0);
+  }
+}
+
 export async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await fetch(url, {
+  const resp = await send(url, {
     ...init,
     headers: init?.body instanceof FormData ? init?.headers : { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });

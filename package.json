@@ -21,6 +21,8 @@
     "db:studio": "prisma studio",
     "import:json": "tsx scripts/import-json.ts",
     "postinstall": "prisma generate",
+    "connect": "npm run build -w @ca-planner/web && electron apps/desktop/connect.cjs",
+    "dist:connect": "npm run build -w @ca-planner/web && npm exec -w ca-planner -- electron-builder --config electron-builder.connect.config.cjs",
     "dist": "npm run build && npm exec -w ca-planner -- electron-builder --config electron-builder.config.cjs --mac",
     "dist:win": "npm run build && npm exec -w ca-planner -- electron-builder --config electron-builder.config.cjs --win",
     "dist:linux": "npm run build && npm exec -w ca-planner -- electron-builder --config electron-builder.config.cjs --linux"
