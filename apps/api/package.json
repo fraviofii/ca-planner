@@ -1,0 +1,17 @@
+{
+  "name": "@ca-planner/api",
+  "version": "0.1.2",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 3001",
+    "build": "next build",
+    "typecheck": "next typegen && tsc --noEmit"
+  },
+  "dependencies": {
+    "@ca-planner/core": "*",
+    "@prisma/client": "^6.19.3",
+    "next": "^15.5.25",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  }
+}

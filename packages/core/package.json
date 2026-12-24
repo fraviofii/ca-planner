@@ -1,0 +1,19 @@
+{
+  "name": "@ca-planner/core",
+  "version": "0.1.2",
+  "private": true,
+  "type": "module",
+  "description": "Regras e acesso a dados. A raiz roda no navegador e no servidor; server/ só no servidor.",
+  "exports": {
+    "./server/*": "./src/server/*.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "exceljs": "^4.4.0",
+    "pdf-lib": "^1.17.1"
+  }
+}

@@ -63,23 +63,21 @@ jobs:
           node-version: 24
           cache: npm
 
-      # O nome e a versão dos instaladores vêm do package.json; a tag manda.
+      # O nome e a versão dos instaladores vêm do apps/desktop/package.json; a tag manda.
       - name: Versão a partir da tag
         run: |
           VERSION="${TAG#v}"
-          npm version "$VERSION" --no-git-tag-version --allow-same-version
+          npm version "$VERSION" --workspaces --include-workspace-root --no-git-tag-version --allow-same-version
           echo "Versão: $VERSION"
 
       - name: Dependências
         run: npm ci
 
-      - name: Build do Next e servidor standalone
-        run: |
-          npx next build
-          npm run pack:server
+      - name: Build da interface e do servidor
+        run: npm run build
 
       - name: Instalador
-        run: npx electron-builder ${{ matrix.platform }} --publish never
+        run: npm exec -w ca-planner -- electron-builder --config electron-builder.config.cjs ${{ matrix.platform }} --publish never
         env:
           # Sem certificado: não tenta assinar com o que houver no runner.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"

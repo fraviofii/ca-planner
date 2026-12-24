@@ -1,131 +1,44 @@
 {
-  "name": "ca-planner",
+  "name": "ca-planner-workspace",
   "version": "0.1.2",
   "license": "MIT",
   "private": true,
   "description": "Gestão de finanças pessoais: coleta lançamentos bancários via Pluggy (Open Finance), guarda em SQLite e permite categorizar.",
-  "main": "electron/main.cjs",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint",
-    "electron:dev": "concurrently -k -n next,electron -c blue,green \"next dev\" \"wait-on http://localhost:3000 && cross-env NEXT_DEV_URL=http://localhost:3000 electron .\"",
-    "electron": "next build && electron .",
+    "dev": "concurrently -k -n api,web -c blue,green \"npm run dev -w @ca-planner/api\" \"npm run dev -w @ca-planner/web\"",
+    "build": "concurrently -n web,api -c green,blue \"npm run build -w @ca-planner/web\" \"npm run build -w @ca-planner/api\" && node scripts/pack-server.mjs",
+    "start": "node scripts/start.mjs",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc --noEmit -p tests",
+    "test": "vitest run",
+    "electron:dev": "concurrently -k -n next,electron -c blue,green \"npm run dev\" \"wait-on http://localhost:3000 http-get://127.0.0.1:3001/api/config && cross-env NEXT_DEV_URL=http://localhost:3000 electron apps/desktop\"",
+    "electron": "npm run build && electron apps/desktop",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "import:json": "tsx scripts/import-json.ts",
-    "check:plan": "tsx scripts/check-plan.ts",
     "postinstall": "prisma generate",
-    "pack:server": "node scripts/pack-server.mjs",
-    "dist": "next build && npm run pack:server && electron-builder --mac",
-    "dist:win": "next build && npm run pack:server && electron-builder --win",
-    "dist:linux": "next build && npm run pack:server && electron-builder --linux"
-  },
-  "dependencies": {
-    "@prisma/client": "^6.19.3",
-    "dotenv": "^17.4.2",
-    "exceljs": "^4.4.0",
-    "next": "^15.5.25",
-    "pdf-lib": "^1.17.1",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "dist": "npm run build && npm exec -w ca-planner -- electron-builder --config electron-builder.config.cjs --mac",
+    "dist:win": "npm run build && npm exec -w ca-planner -- electron-builder --config electron-builder.config.cjs --win",
+    "dist:linux": "npm run build && npm exec -w ca-planner -- electron-builder --config electron-builder.config.cjs --linux"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.3",
+    "@prisma/client": "^6.19.3",
     "@types/node": "^22.0.0",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.0",
     "concurrently": "^10.0.5",
     "cross-env": "^7.0.3",
-    "electron": "^44.2.0",
-    "electron-builder": "^26.15.3",
+    "dotenv": "^17.4.2",
     "prisma": "^6.19.3",
-    "tailwindcss": "^4.3.3",
     "tsx": "^4.23.13",
     "typescript": "^5.9.0",
+    "vitest": "^5.1.2",
     "wait-on": "^9.1.0"
   },
-  "build": {
-    "appId": "com.fraviofii.ca-planner",
-    "productName": "CA Planner",
-    "copyright": "© 2026 Flavio de Castro Alves Filho",
-    "artifactName": "CA-Planner-${version}-${arch}.${ext}",
-    "directories": {
-      "output": "release",
-      "buildResources": "build"
-    },
-    "files": [
-      "electron/**/*",
-      "package.json",
-      "!node_modules/**/*"
-    ],
-    "extraResources": [
-      {
-        "from": ".next/standalone",
-        "to": "server",
-        "filter": [
-          "**/*",
-          "!.env*",
-          "!node_modules"
-        ]
-      },
-      {
-        "from": ".next/standalone/node_modules",
-        "to": "server/node_modules",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "prisma/migrations",
-        "to": "migrations",
-        "filter": [
-          "**/*"
-        ]
-      }
-    ],
-    "mac": {
-      "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64"
-          ]
-        }
-      ],
-      "category": "public.app-category.finance",
-      "darkModeSupport": false
-    },
-    "dmg": {
-      "title": "CA Planner ${version}"
-    },
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
-    },
-    "nsis": {
-      "artifactName": "CA-Planner-Setup-${version}-${arch}.${ext}"
-    },
-    "linux": {
-      "target": [
-        {
-          "target": "AppImage",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "category": "Office;Finance"
-    }
-  }
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
 }

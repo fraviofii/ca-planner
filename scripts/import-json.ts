@@ -3,11 +3,11 @@
  *
  *   npm run import:json -- ~/financas/extratos-full/*.json
  */
-import "dotenv/config";
+import "./env.mjs";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
-import { importSkillJson } from "../src/lib/import-json";
-import { prisma } from "../src/lib/prisma";
+import { importSkillJson } from "@ca-planner/core/server/import-json";
+import { prisma } from "@ca-planner/core/server/prisma";
 
 async function main() {
   const files = process.argv.slice(2);

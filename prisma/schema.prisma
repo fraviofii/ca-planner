@@ -101,7 +101,7 @@ model Transaction {
 }
 
 /// Configurações da aplicação (chave → valor). Valores sensíveis são gravados cifrados
-/// (AES-256-GCM) com uma chave local que fica fora do banco — ver src/lib/secrets.ts.
+/// (AES-256-GCM) com uma chave local que fica fora do banco — ver packages/core/src/server/secrets.ts.
 model Setting {
   key       String   @id
   value     String
@@ -113,7 +113,7 @@ model Setting {
 /// Não tem ligação com Transaction — o plano é só previsão.
 ///
 /// Quando `recurrence` não é NONE, a linha é a *regra* da série: as ocorrências dos
-/// meses seguintes são projetadas em tempo de leitura (ver src/lib/plan.ts), nunca
+/// meses seguintes são projetadas em tempo de leitura (ver packages/core/src/plan.ts), nunca
 /// gravadas. Alterar ou pular uma ocorrência gera um PlanItemException; alterar "esta
 /// e as futuras" fecha a regra em `endDay` e abre uma nova a partir do dia escolhido.
 model PlanItem {
