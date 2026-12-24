@@ -23,7 +23,39 @@ const BOOKKEEPING = `CREATE TABLE IF NOT EXISTS "_prisma_migrations" (
   "applied_steps_count" INTEGER UNSIGNED NOT NULL DEFAULT 0
 )`;
 
+/** Quantas linhas cada tabela tem e quanto somam os valores: o que uma migração não pode mudar. */
+function fingerprint(db) {
+  const tables = db
+    .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '_prisma_migrations' ORDER BY name`)
+    .all()
+    .map((r) => r.name);
+  const out = {};
+  for (const table of tables) {
+    out[`${table}: linhas`] = db.prepare(`SELECT count(*) AS n FROM "${table}"`).get().n;
+    const hasAmount = db.prepare(`SELECT 1 FROM pragma_table_info(?) WHERE name = 'amountCents'`).get(table);
+    if (hasAmount) out[`${table}: soma`] = db.prepare(`SELECT coalesce(sum("amountCents"), 0) AS n FROM "${table}"`).get().n;
+  }
+  out["referências quebradas"] = db.prepare("PRAGMA foreign_key_check").all().length;
+  return out;
+}
+
+/** Cópia íntegra do banco ao lado dele, antes de mexer: ca_planner.db.antes-de-<migração>-<n>. */
+function backup(db, dbFile, migration) {
+  let file;
+  for (let n = 1; !file || fs.existsSync(file); n++) file = `${dbFile}.antes-de-${migration}-${n}`;
+  db.prepare("VACUUM INTO ?").run(file);
+  try {
+    fs.chmodSync(file, fs.statSync(dbFile).mode & 0o777);
+  } catch {
+    /* Windows não tem modo POSIX */
+  }
+  return file;
+}
+
 /**
+ * Aplica as migrações pendentes. Num banco que já tinha dados, faz antes uma cópia e
+ * confere no fim que nada sumiu; tudo ou nada: qualquer erro desfaz o conjunto inteiro.
+ *
  * @param {string} dbFile caminho do arquivo .db (criado se não existir)
  * @param {string} migrationsDir pasta com as subpastas de migração do Prisma
  * @returns {string[]} nomes das migrações aplicadas agora
@@ -40,31 +72,35 @@ function applyMigrations(dbFile, migrationsDir) {
     const done = new Set(
       db.prepare(`SELECT migration_name FROM "_prisma_migrations" WHERE finished_at IS NOT NULL`).all().map((r) => r.migration_name),
     );
-
     const pending = fs
       .readdirSync(migrationsDir)
       .filter((name) => fs.existsSync(path.join(migrationsDir, name, "migration.sql")))
       .sort()
       .filter((name) => !done.has(name));
+    if (!pending.length) return [];
 
-    const applied = [];
-    for (const name of pending) {
-      const sql = fs.readFileSync(path.join(migrationsDir, name, "migration.sql"), "utf8");
-      db.exec("BEGIN");
-      try {
+    const copy = done.size ? backup(db, dbFile, pending[0]) : null;
+    db.exec("BEGIN IMMEDIATE");
+    let current = pending[0];
+    try {
+      const before = done.size ? fingerprint(db) : {};
+      for (current of pending) {
+        const sql = fs.readFileSync(path.join(migrationsDir, current, "migration.sql"), "utf8");
         db.exec(sql);
         db.prepare(
           `INSERT INTO "_prisma_migrations" (id, checksum, finished_at, migration_name, started_at, applied_steps_count)
            VALUES (?, ?, current_timestamp, ?, current_timestamp, 1)`,
-        ).run(crypto.randomUUID(), crypto.createHash("sha256").update(sql).digest("hex"), name);
-        db.exec("COMMIT");
-      } catch (e) {
-        db.exec("ROLLBACK");
-        throw new Error(`Migração ${name} falhou: ${e.message}`);
+        ).run(crypto.randomUUID(), crypto.createHash("sha256").update(sql).digest("hex"), current);
       }
-      applied.push(name);
+      const after = fingerprint(db);
+      const changed = Object.keys(before).filter((k) => before[k] !== after[k]);
+      if (changed.length) throw new Error(`a conferência não bateu (${changed.map((k) => `${k} ${before[k]} → ${after[k]}`).join("; ")})`);
+      db.exec("COMMIT");
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw new Error(`Migração ${current} falhou: ${e.message}. O banco ficou como estava${copy ? `; há também uma cópia em ${copy}` : ""}.`);
     }
-    return applied;
+    return pending;
   } finally {
     db.close();
   }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@ca-planner/core/server/prisma";
+import { withUser } from "@/with-user";
+import type { Db } from "@ca-planner/core/server/db";
 import { addDays, currentMonth, dateToDay, dayToDate, monthRange, todayDay } from "@ca-planner/core/dates";
 import { balanceScope, dailyBalances, movementsByDay } from "@ca-planner/core/server/balances";
 import { occurrenceKey } from "@ca-planner/core/plan-match";
@@ -18,16 +19,16 @@ export const dynamic = "force-dynamic";
  * Sem accountId, consolida todas as contas não ignoradas e projeta inclusive os itens
  * de planejamento sem conta; com accountId, projeta só o que foi marcado para ela.
  */
-export async function GET(req: Request) {
+export const GET = withUser(async (db, req) => {
   const accountId = new URL(req.url).searchParams.get("accountId") || null;
   const month = currentMonth();
   const { from, to } = monthRange(month);
   const today = todayDay();
 
-  const account = accountId ? await prisma.account.findUnique({ where: { id: accountId }, select: { id: true, name: true } }) : null;
+  const account = accountId ? await db.account.findUnique({ where: { id: accountId }, select: { id: true, name: true } }) : null;
   if (accountId && !account) return NextResponse.json({ error: "Conta não existe." }, { status: 404 });
 
-  const scope = await balanceScope(accountId);
+  const scope = await balanceScope(db, accountId);
   if (!scope) {
     return NextResponse.json({
       month,
@@ -40,14 +41,14 @@ export async function GET(req: Request) {
     });
   }
 
-  const movements = await movementsByDay(scope.accountIds, from);
+  const movements = await movementsByDay(db, scope.accountIds, from);
   const realized = dailyBalances(scope.anchorCents, movements, from, today);
-  const realizedEntries = await transactionEntries(scope.accountIds, from, today);
-  const { plannedEntries, occurrences, ignoredPlan, unassignedPlan } = await plannedMovements(accountId, from, to, today);
+  const realizedEntries = await transactionEntries(db, scope.accountIds, from, today);
+  const { plannedEntries, occurrences, ignoredPlan, unassignedPlan } = await plannedMovements(db, accountId, from, to, today);
 
   // Quem já foi cumprido não pode ser previsto de novo: casa as transações realizadas
   // com o que estava no plano e tira do futuro o que a marcação manual já deu por pago.
-  const matches = await resolveMatches(realizedEntries, occurrences, today);
+  const matches = await resolveMatches(db, realizedEntries, occurrences, today);
   for (const [day, list] of plannedEntries) {
     const remaining = list.filter((e) => !e.itemId || !matches.doneOccurrences.has(occurrenceKey(e.itemId, day)));
     if (remaining.length) plannedEntries.set(day, remaining);
@@ -91,11 +92,11 @@ export async function GET(req: Request) {
       unassignedPlan,
     },
   });
-}
+});
 
 /** Os lançamentos reais do trecho já realizado, para a tabela mostrar o que moveu o saldo. */
-async function transactionEntries(accountIds: string[], from: string, to: string) {
-  const rows = await prisma.transaction.findMany({
+async function transactionEntries(db: Db, accountIds: string[], from: string, to: string) {
+  const rows = await db.transaction.findMany({
     where: { accountId: { in: accountIds }, date: { gte: dayToDate(from), lte: dayToDate(to) } },
     select: { id: true, date: true, description: true, amountCents: true, account: { select: { id: true, name: true } } },
     orderBy: [{ date: "asc" }, { amountCents: "asc" }],
@@ -121,11 +122,11 @@ interface CashFlowEntry {
 }
 
 /** Casa as transações já realizadas do mês com as ocorrências previstas — ver plan-match-server.ts. */
-function resolveMatches(realizedEntries: Map<string, CashFlowEntry[]>, occurrences: PlanOccurrence[], today: string) {
+function resolveMatches(db: Db, realizedEntries: Map<string, CashFlowEntry[]>, occurrences: PlanOccurrence[], today: string) {
   const transactions = [...realizedEntries.entries()].flatMap(([day, list]) =>
     list.map((e) => ({ id: e.transactionId!, day, amountCents: e.amountCents, accountId: e.accountId! })),
   );
-  return resolvePlanMatches(transactions, occurrences, today);
+  return resolvePlanMatches(db, transactions, occurrences, today);
 }
 
 /**
@@ -135,8 +136,8 @@ function resolveMatches(realizedEntries: Map<string, CashFlowEntry[]>, occurrenc
  * para antes de hoje (assumido como já realizado, senão contaria em dobro) e, quando
  * se olha uma conta só, o que está previsto sem conta definida.
  */
-async function plannedMovements(accountId: string | null, from: string, to: string, today: string) {
-  const occurrences = await loadPlanOccurrences(from, to);
+async function plannedMovements(db: Db, accountId: string | null, from: string, to: string, today: string) {
+  const occurrences = await loadPlanOccurrences(db, from, to);
 
   const plannedEntries = new Map<string, CashFlowEntry[]>();
   const ignoredPlan = { count: 0, cents: 0 };

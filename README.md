@@ -77,7 +77,9 @@ Sem `.env` ao lado, o app guarda tudo em
 (o nome da pasta vem do `app.setName` em `apps/desktop/main.cjs`). Um
 banco novo nasce vazio — para levar o histórico desta pasta, copie os dois arquivos de
 `data/` para lá com o app fechado. As migrações pendentes são aplicadas na abertura, sem
-o CLI do Prisma (ver `scripts/migrate.cjs`).
+o CLI do Prisma (ver `scripts/migrate.cjs`). Antes de migrar um banco que já tem dados, o
+app deixa uma cópia ao lado (`ca_planner.db.antes-de-…`), confere que nada sumiu e, se algo
+não bater, desfaz tudo. A cópia tem os mesmos dados bancários: apague quando não precisar.
 
 No Windows, `npm run dist:win` gera `release/CA-Planner-Setup-<versão>-x64.exe`. O instalador
 é por usuário (não pede administrador) e instala em `%LOCALAPPDATA%\Programs\ca-planner`. Os
@@ -146,6 +148,14 @@ sincronizada, a conta é reconhecida e vinculada.
 - **Conexões** — cadastro de itens da Pluggy, sincronização por período (uma ou todas),
   contas de cada conexão (ativar/ignorar), importação de JSON e um registro da sessão.
 
+## De quem são os dados
+
+Todo registro tem dono (`userId`). As rotas não usam o Prisma direto: `withUser`
+(`apps/api/src/with-user.ts`) entrega um cliente preso a um usuário
+(`packages/core/src/server/db.ts`), que filtra cada consulta e recusa o que não conhece.
+Tabela nova precisa de uma regra lá; rota nova, de um caso em `tests/isolation.test.ts`.
+No app de desktop há um usuário só, o `local`, e ele nunca aparece.
+
 ## Decisões da v1
 
 - **Valores em centavos, inteiros, com sinal.** Negativo = saiu dinheiro, para qualquer
@@ -159,7 +169,7 @@ sincronizada, a conta é reconhecida e vinculada.
 - **Transferência entre contas próprias** é uma flag na transação, marcada automaticamente
   quando a Pluggy classifica como `Same person transfer` e editável. Lançamentos com a
   flag aparecem na lista mas ficam fora dos totais. Não há pareamento das duas pontas.
-- **Idempotência.** A chave é o `id` da transação na Pluggy (`externalId`, único). Repetir
+- **Idempotência.** A chave é o `id` da transação na Pluggy (`externalId`, único por usuário). Repetir
   um período atualiza valor/descrição/status e preserva categoria, flag e notas. Se o banco
   alterar um lançamento a ponto da Pluggy trocar o id, ele entra duplicado — a conferência
   grosseira por conta+data+valor da skill não foi trazida para não engolir lançamentos
@@ -179,7 +189,7 @@ apps/web                    a interface: Next.js exportado como arquivos estáti
 apps/api                    a API: rotas REST em src/app/api; também entrega a interface (src/serve-web.ts)
 apps/desktop                app autônomo: main.cjs (janela + servidor local) e a configuração do instalador
 packages/core/src           regras que rodam no navegador e no servidor: datas, valores, plano, tipos da API
-packages/core/src/server    só no servidor: Prisma, sincronização, Pluggy, segredos, exportação
+packages/core/src/server    só no servidor: acesso ao banco por usuário, sincronização, Pluggy, segredos, exportação
 prisma/                     schema, migrações e categorias iniciais
 scripts/env.mjs             carrega o .env da raiz e resolve o caminho do banco
 scripts/migrate.cjs         aplica as migrações sem o CLI do Prisma (node:sqlite)

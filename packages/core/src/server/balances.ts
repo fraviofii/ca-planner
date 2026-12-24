@@ -7,7 +7,7 @@
  * lançamento no meio do histórico.
  */
 
-import { prisma } from "./prisma";
+import type { Db } from "./db";
 import { addDays, dateToDay, dayToDate } from "../dates";
 
 export interface BalanceScope {
@@ -25,8 +25,8 @@ export interface DayMovement {
  * Contas em jogo (uma só ou todas as não ignoradas) e a âncora do cálculo.
  * Devolve null quando falta saldo em alguma delas: sem âncora não há saldo honesto.
  */
-export async function balanceScope(accountId: string | null): Promise<BalanceScope | null> {
-  const accounts = await prisma.account.findMany({
+export async function balanceScope(db: Db, accountId: string | null): Promise<BalanceScope | null> {
+  const accounts = await db.account.findMany({
     where: accountId ? { id: accountId } : { ignored: false },
     select: { id: true, balanceCents: true },
   });
@@ -39,8 +39,8 @@ export async function balanceScope(accountId: string | null): Promise<BalanceSco
 }
 
 /** Soma dos lançamentos por dia, de `fromDay` em diante, do mais novo para o mais antigo. */
-export async function movementsByDay(accountIds: string[], fromDay: string): Promise<DayMovement[]> {
-  const rows = await prisma.transaction.groupBy({
+export async function movementsByDay(db: Db, accountIds: string[], fromDay: string): Promise<DayMovement[]> {
+  const rows = await db.transaction.groupBy({
     by: ["date"],
     where: { accountId: { in: accountIds }, date: { gte: dayToDate(fromDay) } },
     _sum: { amountCents: true },

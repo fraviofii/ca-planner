@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@ca-planner/core/server/prisma";
+import { withUser } from "@/with-user";
 import { badRequest, readJson } from "@ca-planner/core/server/http";
 
 export const dynamic = "force-dynamic";
 
 /** PATCH /api/accounts/:id { name?, ignored? } */
-export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export const PATCH = withUser<{ id: string }>(async (db, req, { params }) => {
   const { id } = await params;
   const body = await readJson<{ name?: string; ignored?: boolean }>(req);
   const data: { name?: string; ignored?: boolean } = {};
@@ -17,8 +17,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (typeof body.ignored === "boolean") data.ignored = body.ignored;
   if (!Object.keys(data).length) return badRequest("Nada para atualizar.");
   try {
-    return NextResponse.json(await prisma.account.update({ where: { id }, data }));
+    return NextResponse.json(await db.account.update({ where: { id }, data }));
   } catch {
     return badRequest("Conta não encontrada.", 404);
   }
-}
+});

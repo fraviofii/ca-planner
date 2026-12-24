@@ -11,6 +11,7 @@ export default defineConfig({
       { find: /^@test-shared\//, replacement: `${at("packages/core/src")}/` },
       { find: /^@test-server\//, replacement: `${at("packages/core/src/server")}/` },
       { find: /^@test-migrate$/, replacement: at("scripts/migrate.cjs") },
+      { find: /^@\//, replacement: `${at("apps/api/src")}/` },
       { find: /^@test-web-files$/, replacement: at("apps/api/src/serve-web.ts") },
     ],
   },

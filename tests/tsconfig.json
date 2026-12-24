@@ -16,6 +16,9 @@
       ],
       "@test-web-files": [
         "../apps/api/src/serve-web.ts"
+      ],
+      "@/*": [
+        "../apps/api/src/*"
       ]
     }
   },

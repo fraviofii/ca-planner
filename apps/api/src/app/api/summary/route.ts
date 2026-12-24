@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
+import { withUser } from "@/with-user";
 import type { Prisma } from "@prisma/client";
-import { prisma } from "@ca-planner/core/server/prisma";
 import { dayToDate, isValidDay } from "@ca-planner/core/dates";
 import { badRequest } from "@ca-planner/core/server/http";
 
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
  * GET /api/summary?from=&to=&accountId=
  * Totais do período (transferências fora), quebra por grupo/categoria e por conta.
  */
-export async function GET(req: Request) {
+export const GET = withUser(async (db, req) => {
   const url = new URL(req.url);
   const from = url.searchParams.get("from");
   const to = url.searchParams.get("to");
@@ -21,7 +21,7 @@ export async function GET(req: Request) {
   if (from || to) where.date = { ...(from ? { gte: dayToDate(from) } : {}), ...(to ? { lte: dayToDate(to) } : {}) };
   if (accountId) where.accountId = accountId;
 
-  const rows = await prisma.transaction.findMany({
+  const rows = await db.transaction.findMany({
     where,
     select: {
       amountCents: true,
@@ -89,4 +89,4 @@ export async function GET(req: Request) {
       .map((g) => ({ ...g, categories: [...g.categories.values()].sort((a, b) => a.expenseCents - b.expenseCents) })),
     accounts: [...accounts.values()].sort((a, b) => a.name.localeCompare(b.name)),
   });
-}
+});

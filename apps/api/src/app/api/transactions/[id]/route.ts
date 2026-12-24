@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@ca-planner/core/server/prisma";
+import { withUser } from "@/with-user";
 import { badRequest, readJson } from "@ca-planner/core/server/http";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +11,7 @@ interface Patch {
 }
 
 /** PATCH /api/transactions/:id — só o que é do usuário: categoria, transferência, notas. */
-export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export const PATCH = withUser<{ id: string }>(async (db, req, { params }) => {
   const { id } = await params;
   const body = await readJson<Patch>(req);
   const data: Patch = {};
@@ -19,7 +19,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if ("categoryId" in body) {
     if (body.categoryId !== null && typeof body.categoryId !== "string") return badRequest("categoryId inválido.");
     if (body.categoryId) {
-      const exists = await prisma.category.findUnique({ where: { id: body.categoryId } });
+      const exists = await db.category.findUnique({ where: { id: body.categoryId } });
       if (!exists) return badRequest("Categoria não existe.", 404);
     }
     data.categoryId = body.categoryId;
@@ -33,7 +33,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   if (!Object.keys(data).length) return badRequest("Nada para atualizar.");
 
   try {
-    const updated = await prisma.transaction.update({
+    const updated = await db.transaction.update({
       where: { id },
       data,
       include: { category: { select: { id: true, name: true, group: { select: { id: true, name: true } } } } },
@@ -42,4 +42,4 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   } catch {
     return badRequest("Transação não encontrada.", 404);
   }
-}
+});

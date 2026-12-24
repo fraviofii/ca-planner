@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@ca-planner/core/server/prisma";
+import { withUser } from "@/with-user";
 import { badRequest, readJson } from "@ca-planner/core/server/http";
 
 export const dynamic = "force-dynamic";
 
 /** GET /api/categories → grupos com categorias e contagem de transações. */
-export async function GET() {
-  const groups = await prisma.categoryGroup.findMany({
+export const GET = withUser(async (db) => {
+  const groups = await db.categoryGroup.findMany({
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     include: {
       categories: {
@@ -15,7 +15,7 @@ export async function GET() {
       },
     },
   });
-  const uncategorized = await prisma.transaction.count({ where: { categoryId: null, account: { ignored: false } } });
+  const uncategorized = await db.transaction.count({ where: { categoryId: null, account: { ignored: false } } });
   return NextResponse.json({
     groups: groups.map((g) => ({
       id: g.id,
@@ -25,20 +25,20 @@ export async function GET() {
     })),
     uncategorized,
   });
-}
+});
 
 /** POST /api/categories { name, groupId } */
-export async function POST(req: Request) {
+export const POST = withUser(async (db, req) => {
   const body = await readJson<{ name?: string; groupId?: string }>(req);
   const name = body.name?.trim();
   if (!name) return badRequest("Nome obrigatório.");
   if (!body.groupId) return badRequest("groupId obrigatório.");
-  const group = await prisma.categoryGroup.findUnique({ where: { id: body.groupId }, include: { _count: { select: { categories: true } } } });
+  const group = await db.categoryGroup.findUnique({ where: { id: body.groupId }, include: { _count: { select: { categories: true } } } });
   if (!group) return badRequest("Grupo não existe.", 404);
   try {
-    const c = await prisma.category.create({ data: { name, groupId: group.id, sortOrder: group._count.categories } });
+    const c = await db.category.create({ data: { userId: db.$userId, name, groupId: group.id, sortOrder: group._count.categories } });
     return NextResponse.json(c, { status: 201 });
   } catch {
     return badRequest("Já existe uma categoria com esse nome nesse grupo.", 409);
   }
-}
+});

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { withUser } from "@/with-user";
 import { badRequest } from "@ca-planner/core/server/http";
 import { parseTransactionFilters } from "@ca-planner/core/server/transaction-filters";
 import { loadExportData, TooManyRowsError } from "@ca-planner/core/server/export/rows";
@@ -22,7 +23,7 @@ type Format = keyof typeof FORMATS;
  * Mesmos filtros da listagem — `accountId` pode repetir para exportar várias contas
  * no mesmo arquivo — sem o limite de linhas da tela.
  */
-export async function GET(req: Request) {
+export const GET = withUser(async (db, req) => {
   const params = new URL(req.url).searchParams;
 
   const format = params.get("format") ?? "xlsx";
@@ -33,7 +34,7 @@ export async function GET(req: Request) {
   if (filters.from && filters.to && filters.from > filters.to) return badRequest("A data inicial vem depois da final.");
 
   try {
-    const data = await loadExportData(filters);
+    const data = await loadExportData(db, filters);
     const body = format === "csv" ? buildCsv(data) : format === "xlsx" ? await buildXlsx(data) : await buildPdf(data, new Date());
     const { ext, type } = FORMATS[format];
     const filename = `${data.filenameBase}.${ext}`;
@@ -50,7 +51,7 @@ export async function GET(req: Request) {
     if (e instanceof TooManyRowsError) return badRequest(e.message);
     throw e;
   }
-}
+});
 
 function isFormat(v: string): v is Format {
   return v in FORMATS;

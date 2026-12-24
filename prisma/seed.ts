@@ -4,10 +4,10 @@
  *
  *   npm run db:seed
  */
-import "dotenv/config";
-import { PrismaClient } from "@prisma/client";
-
-const prisma = new PrismaClient();
+import "../scripts/env.mjs";
+import { dbFor } from "@ca-planner/core/server/db";
+import { localUserId } from "@ca-planner/core/server/owner";
+import { prisma } from "@ca-planner/core/server/prisma";
 
 const SEED: Array<{ group: string; categories: string[] }> = [
   { group: "Moradia", categories: ["Aluguel / Condomínio", "Energia", "Água", "Internet / Telefone", "Manutenção"] },
@@ -24,17 +24,19 @@ const SEED: Array<{ group: string; categories: string[] }> = [
 ];
 
 async function main() {
+  const db = dbFor(await localUserId());
+  const userId = db.$userId;
   let created = 0;
   for (const [gi, g] of SEED.entries()) {
-    const group = await prisma.categoryGroup.upsert({
-      where: { name: g.group },
+    const group = await db.categoryGroup.upsert({
+      where: { userId_name: { userId, name: g.group } },
       update: {},
-      create: { name: g.group, sortOrder: gi },
+      create: { userId, name: g.group, sortOrder: gi },
     });
     for (const [ci, name] of g.categories.entries()) {
-      const existing = await prisma.category.findUnique({ where: { groupId_name: { groupId: group.id, name } } });
+      const existing = await db.category.findUnique({ where: { groupId_name: { groupId: group.id, name } } });
       if (!existing) {
-        await prisma.category.create({ data: { name, groupId: group.id, sortOrder: ci } });
+        await db.category.create({ data: { userId, name, groupId: group.id, sortOrder: ci } });
         created++;
       }
     }

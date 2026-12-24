@@ -29,38 +29,31 @@ function strip(value: unknown): unknown {
 }
 
 export async function clear() {
-  await prisma.planMatch.deleteMany();
-  await prisma.planItemException.deleteMany();
-  await prisma.planItem.deleteMany();
-  await prisma.transaction.deleteMany();
-  await prisma.account.deleteMany();
-  await prisma.connection.deleteMany();
-  await prisma.category.deleteMany();
-  await prisma.categoryGroup.deleteMany();
-  await prisma.setting.deleteMany();
+  await prisma.user.deleteMany(); // leva tudo junto (cascade)
 }
 
 /** Um mês pequeno com um caso de cada: categoria, transferência, conta ignorada, série e exceção. */
-export async function seed() {
+export async function seed(userId = "local") {
   await clear();
-  await prisma.connection.create({ data: { id: "con1", itemId: "item-1", nickname: "Santander PF", status: "UPDATED" } });
+  await prisma.user.create({ data: { id: userId, name: userId } });
+  await prisma.connection.create({ data: { id: "con1", userId, itemId: "item-1", nickname: "Santander PF", status: "UPDATED" } });
   await prisma.account.createMany({
     data: [
-      { id: "cc", externalId: "ext-cc", connectionId: "con1", name: "Conta corrente", bankName: "Santander", balanceCents: 100_000 },
-      { id: "pp", externalId: "ext-pp", name: "Poupança", bankName: "Itaú", subtype: "SAVINGS_ACCOUNT", balanceCents: 50_000 },
-      { id: "card", externalId: "ext-card", connectionId: "con1", name: "Cartão", type: "CREDIT", ignored: true },
+      { id: "cc", userId, externalId: "ext-cc", connectionId: "con1", name: "Conta corrente", bankName: "Santander", balanceCents: 100_000 },
+      { id: "pp", userId, externalId: "ext-pp", name: "Poupança", bankName: "Itaú", subtype: "SAVINGS_ACCOUNT", balanceCents: 50_000 },
+      { id: "card", userId, externalId: "ext-card", connectionId: "con1", name: "Cartão", type: "CREDIT", ignored: true },
     ],
   });
-  await prisma.categoryGroup.createMany({ data: [{ id: "g1", name: "Moradia", sortOrder: 0 }, { id: "g2", name: "Receitas", sortOrder: 1 }] });
+  await prisma.categoryGroup.createMany({ data: [{ id: "g1", userId, name: "Moradia", sortOrder: 0 }, { id: "g2", userId, name: "Receitas", sortOrder: 1 }] });
   await prisma.category.createMany({
     data: [
-      { id: "aluguel", name: "Aluguel", groupId: "g1" },
-      { id: "energia", name: "Energia", groupId: "g1", sortOrder: 1 },
-      { id: "salario", name: "Salário", groupId: "g2" },
+      { id: "aluguel", userId, name: "Aluguel", groupId: "g1" },
+      { id: "energia", userId, name: "Energia", groupId: "g1", sortOrder: 1 },
+      { id: "salario", userId, name: "Salário", groupId: "g2" },
     ],
   });
   const t = (id: string, day: string, amountCents: number, description: string, more = {}) =>
-    prisma.transaction.create({ data: { id, externalId: `ext-${id}`, accountId: "cc", date: dayToDate(day), amountCents, description, ...more } });
+    prisma.transaction.create({ data: { id, userId, externalId: `ext-${id}`, accountId: "cc", date: dayToDate(day), amountCents, description, ...more } });
   await t("t-ago", "2026-08-31", -1_000, "Padaria de agosto");
   await t("t-sal", "2026-09-05", 500_000, "Salário ACME", { categoryId: "salario" });
   await t("t-alu", "2026-09-10", -200_000, "Pix; \"aluguel\"", { categoryId: "aluguel", counterparty: "Imobiliária", notes: "linha 1\nlinha 2" });
@@ -71,10 +64,10 @@ export async function seed() {
 
   await prisma.planItem.createMany({
     data: [
-      { id: "p-alu", description: "Aluguel", amountCents: -200_000, startDay: dayToDate("2026-08-08"), recurrence: "MONTHLY", categoryId: "aluguel", accountId: "cc" },
-      { id: "p-sem", description: "Feira", amountCents: -10_000, startDay: dayToDate("2026-09-03"), recurrence: "WEEKLY" },
-      { id: "p-uni", description: "Bônus", amountCents: 80_000, startDay: dayToDate("2026-09-25"), accountId: "pp" },
-      { id: "p-deb", description: "Internet", amountCents: -12_000, startDay: dayToDate("2026-09-20"), paymentType: "DEBIT_AUTO", accountId: "cc" },
+      { id: "p-alu", userId, description: "Aluguel", amountCents: -200_000, startDay: dayToDate("2026-08-08"), recurrence: "MONTHLY", categoryId: "aluguel", accountId: "cc" },
+      { id: "p-sem", userId, description: "Feira", amountCents: -10_000, startDay: dayToDate("2026-09-03"), recurrence: "WEEKLY" },
+      { id: "p-uni", userId, description: "Bônus", amountCents: 80_000, startDay: dayToDate("2026-09-25"), accountId: "pp" },
+      { id: "p-deb", userId, description: "Internet", amountCents: -12_000, startDay: dayToDate("2026-09-20"), paymentType: "DEBIT_AUTO", accountId: "cc" },
     ],
   });
   await prisma.planItemException.create({ data: { itemId: "p-sem", day: dayToDate("2026-09-24"), skipped: true } });

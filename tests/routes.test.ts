@@ -21,7 +21,7 @@ import * as exportRoute from "@test-api/transactions/export/route";
 import { prisma } from "@test-server/prisma";
 import { call, raw, seed } from "./helpers";
 
-beforeEach(seed);
+beforeEach(() => seed());
 
 describe("leituras", () => {
   it.each([

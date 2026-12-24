@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@ca-planner/core/server/prisma";
+import { withUser } from "@/with-user";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const accounts = await prisma.account.findMany({
+export const GET = withUser(async (db) => {
+  const accounts = await db.account.findMany({
     orderBy: [{ ignored: "asc" }, { name: "asc" }],
     include: {
       connection: { select: { id: true, nickname: true } },
@@ -26,4 +26,4 @@ export async function GET() {
       transactions: a._count.transactions,
     })),
   });
-}
+});

@@ -1,4 +1,4 @@
-import { prisma } from "./prisma";
+import type { Db } from "./db";
 import { decrypt, encrypt } from "./secrets";
 
 export const SETTING_KEYS = {
@@ -6,8 +6,8 @@ export const SETTING_KEYS = {
   pluggyClientSecret: "pluggy.clientSecret",
 } as const;
 
-export async function getSetting(key: string): Promise<string | null> {
-  const row = await prisma.setting.findUnique({ where: { key } });
+export async function getSetting(db: Db, key: string): Promise<string | null> {
+  const row = await db.setting.findUnique({ where: { userId_key: { userId: db.$userId, key } } });
   if (!row) return null;
   try {
     return row.encrypted ? decrypt(row.value) : row.value;
@@ -17,17 +17,17 @@ export async function getSetting(key: string): Promise<string | null> {
   }
 }
 
-export async function setSetting(key: string, value: string, { secret = false } = {}): Promise<void> {
+export async function setSetting(db: Db, key: string, value: string, { secret = false } = {}): Promise<void> {
   const stored = secret ? encrypt(value) : value;
-  await prisma.setting.upsert({
-    where: { key },
+  await db.setting.upsert({
+    where: { userId_key: { userId: db.$userId, key } },
     update: { value: stored, encrypted: secret },
-    create: { key, value: stored, encrypted: secret },
+    create: { userId: db.$userId, key, value: stored, encrypted: secret },
   });
 }
 
-export async function deleteSetting(key: string): Promise<void> {
-  await prisma.setting.deleteMany({ where: { key } });
+export async function deleteSetting(db: Db, key: string): Promise<void> {
+  await db.setting.deleteMany({ where: { key } });
 }
 
 export interface PluggyCredentials {
@@ -41,10 +41,10 @@ export type CredentialSource = "db" | "env" | "none";
  * Credenciais da Pluggy: banco primeiro; .env como retaguarda (útil na migração e em
  * automações). Devolve também a origem, para a interface mostrar.
  */
-export async function getPluggyCredentials(): Promise<{ creds: PluggyCredentials | null; source: CredentialSource }> {
+export async function getPluggyCredentials(db: Db): Promise<{ creds: PluggyCredentials | null; source: CredentialSource }> {
   const [clientId, clientSecret] = await Promise.all([
-    getSetting(SETTING_KEYS.pluggyClientId),
-    getSetting(SETTING_KEYS.pluggyClientSecret),
+    getSetting(db, SETTING_KEYS.pluggyClientId),
+    getSetting(db, SETTING_KEYS.pluggyClientSecret),
   ]);
   if (clientId && clientSecret) return { creds: { clientId, clientSecret }, source: "db" };
   if (process.env.PLUGGY_CLIENT_ID && process.env.PLUGGY_CLIENT_SECRET) {
@@ -53,12 +53,12 @@ export async function getPluggyCredentials(): Promise<{ creds: PluggyCredentials
   return { creds: null, source: "none" };
 }
 
-export async function savePluggyCredentials(creds: PluggyCredentials): Promise<void> {
-  await setSetting(SETTING_KEYS.pluggyClientId, creds.clientId);
-  await setSetting(SETTING_KEYS.pluggyClientSecret, creds.clientSecret, { secret: true });
+export async function savePluggyCredentials(db: Db, creds: PluggyCredentials): Promise<void> {
+  await setSetting(db, SETTING_KEYS.pluggyClientId, creds.clientId);
+  await setSetting(db, SETTING_KEYS.pluggyClientSecret, creds.clientSecret, { secret: true });
 }
 
-export async function clearPluggyCredentials(): Promise<void> {
-  await deleteSetting(SETTING_KEYS.pluggyClientId);
-  await deleteSetting(SETTING_KEYS.pluggyClientSecret);
+export async function clearPluggyCredentials(db: Db): Promise<void> {
+  await deleteSetting(db, SETTING_KEYS.pluggyClientId);
+  await deleteSetting(db, SETTING_KEYS.pluggyClientSecret);
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@ca-planner/core/server/prisma";
+import { withUser } from "@/with-user";
 import { dayToDate } from "@ca-planner/core/dates";
 import { badRequest, readJson } from "@ca-planner/core/server/http";
 import { isPlanStatus, statusLocked, STATUS_LOCKED_NOTE } from "@ca-planner/core/plan";
@@ -14,12 +14,12 @@ export const dynamic = "force-dynamic";
  * vira exceção daquele dia, copiando os valores da regra, porque a exceção guarda a
  * ocorrência inteira — e uma exceção só de estado não conta como ocorrência "alterada".
  */
-export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export const PATCH = withUser<{ id: string }>(async (db, req, { params }) => {
   const { id } = await params;
   const body = await readJson<{ day?: string; status?: string }>(req);
 
-  const found = await loadOccurrence(id, body.day);
-  if ("error" in found) return found.error;
+  const found = await loadOccurrence(db, id, body.day);
+  if (found.error) return found.error;
   const { item, rule, day } = found;
 
   const status = body.status;
@@ -27,20 +27,20 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   if (rule.recurrence === "NONE") {
     if (statusLocked(item.paymentType)) return badRequest(STATUS_LOCKED_NOTE);
-    const updated = await prisma.planItem.update({ where: { id: item.id }, data: { status } });
+    const updated = await db.planItem.update({ where: { id: item.id }, data: { status } });
     return NextResponse.json({ itemId: updated.id, day, status });
   }
 
-  const existing = await prisma.planItemException.findUnique({ where: { itemId_day: { itemId: item.id, day: dayToDate(day) } } });
+  const existing = await db.planItemException.findUnique({ where: { itemId_day: { itemId: item.id, day: dayToDate(day) } } });
   if (existing?.skipped) return badRequest("Esse dia não é uma ocorrência deste item.");
 
   // Vale a forma da ocorrência: a exceção manda quando existe, senão a regra.
   if (statusLocked(existing ? existing.paymentType : item.paymentType)) return badRequest(STATUS_LOCKED_NOTE);
 
   if (existing) {
-    await prisma.planItemException.update({ where: { id: existing.id }, data: { status } });
+    await db.planItemException.update({ where: { id: existing.id }, data: { status } });
   } else {
-    await prisma.planItemException.create({
+    await db.planItemException.create({
       data: {
         itemId: item.id,
         day: dayToDate(day),
@@ -56,4 +56,4 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     });
   }
   return NextResponse.json({ itemId: item.id, day, status });
-}
+});

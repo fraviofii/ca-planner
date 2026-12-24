@@ -5,7 +5,7 @@
  * as duas telas mostrem sempre o mesmo vínculo.
  */
 
-import { prisma } from "./prisma";
+import type { Db } from "./db";
 import { dateToDay, dayToDate } from "../dates";
 import { occurrencesBetween } from "../plan";
 import { planIncludes, ruleOf, toOccurrence } from "./plan-server";
@@ -15,8 +15,8 @@ import type { PlanOptionDto } from "../client";
 export type PlanOccurrence = MatchOccurrence & { accountName: string | null };
 
 /** Todas as ocorrências previstas entre `from` e `to` (inclusive), já com exceções aplicadas. */
-export async function loadPlanOccurrences(from: string, to: string): Promise<PlanOccurrence[]> {
-  const items = await prisma.planItem.findMany({
+export async function loadPlanOccurrences(db: Db, from: string, to: string): Promise<PlanOccurrence[]> {
+  const items = await db.planItem.findMany({
     where: { startDay: { lte: dayToDate(to) }, OR: [{ endDay: null }, { endDay: { gte: dayToDate(from) } }] },
     include: { ...planIncludes, exceptions: { where: { day: { gte: dayToDate(from), lte: dayToDate(to) } }, include: planIncludes } },
   });
@@ -51,9 +51,9 @@ export async function loadPlanOccurrences(from: string, to: string): Promise<Pla
  * `doneOccurrences` lista as ocorrências que já têm transação, para a projeção não
  * contá-las de novo.
  */
-export async function resolvePlanMatches(transactions: MatchTransaction[], occurrences: PlanOccurrence[], today: string) {
+export async function resolvePlanMatches(db: Db, transactions: MatchTransaction[], occurrences: PlanOccurrence[], today: string) {
   const manual = transactions.length
-    ? await prisma.planMatch.findMany({
+    ? await db.planMatch.findMany({
         where: { transactionId: { in: transactions.map((t) => t.id) } },
         select: { transactionId: true, itemId: true, day: true },
       })

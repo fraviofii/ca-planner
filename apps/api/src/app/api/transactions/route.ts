@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@ca-planner/core/server/prisma";
+import { withUser } from "@/with-user";
+import type { Db } from "@ca-planner/core/server/db";
 import { addDays, dateToDay, dayToDate, monthRange, todayDay } from "@ca-planner/core/dates";
 import { badRequest } from "@ca-planner/core/server/http";
 import { parseTransactionFilters, transactionWhere } from "@ca-planner/core/server/transaction-filters";
@@ -15,13 +16,13 @@ const LIMIT = 1000;
 /**
  * GET /api/transactions?from=&to=&accountId=&categoryId=(id|none)&q=&transfers=(include|exclude|only)
  */
-export async function GET(req: Request) {
+export const GET = withUser(async (db, req) => {
   const filters = parseTransactionFilters(new URL(req.url).searchParams);
   if (!filters) return badRequest("Datas devem ser AAAA-MM-DD.");
   const where = transactionWhere(filters);
 
   const [rows, count] = await Promise.all([
-    prisma.transaction.findMany({
+    db.transaction.findMany({
       where,
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       take: LIMIT,
@@ -30,7 +31,7 @@ export async function GET(req: Request) {
         category: { select: { id: true, name: true, group: { select: { id: true, name: true } } } },
       },
     }),
-    prisma.transaction.count({ where }),
+    db.transaction.count({ where }),
   ]);
 
   let incomeCents = 0;
@@ -44,7 +45,7 @@ export async function GET(req: Request) {
   // O saldo só faz sentido com escopo definido: uma conta ou todas.
   const scopeAccountId = filters.accountIds.length === 1 ? filters.accountIds[0] : null;
 
-  const [balances, plan] = await Promise.all([dayBalances(scopeAccountId, rows), planMatches(rows)]);
+  const [balances, plan] = await Promise.all([dayBalances(db, scopeAccountId, rows), planMatches(db, rows)]);
 
   return NextResponse.json({
     transactions: rows.map((r) => ({ ...r, day: dateToDay(r.date), raw: undefined, plan: plan.byTransaction.get(r.id) ?? null })),
@@ -52,7 +53,7 @@ export async function GET(req: Request) {
     totals: { incomeCents, expenseCents, netCents: incomeCents + expenseCents, count, shown: rows.length, limit: LIMIT },
     balances,
   });
-}
+});
 
 /**
  * Vínculo de cada linha com o planejamento (≈ palpite, ✓ marcação manual) — a mesma
@@ -62,7 +63,7 @@ export async function GET(req: Request) {
  * as que passaram pelos filtros da tela: senão uma conta filtrada de fora "liberaria" a
  * ocorrência para a vizinha errada e as duas telas discordariam.
  */
-async function planMatches(rows: Array<{ id: string; date: Date }>): Promise<{ byTransaction: Map<string, MatchedPlan | null>; options: PlanOptionDto[] }> {
+async function planMatches(db: Db, rows: Array<{ id: string; date: Date }>): Promise<{ byTransaction: Map<string, MatchedPlan | null>; options: PlanOptionDto[] }> {
   if (!rows.length) return { byTransaction: new Map(), options: [] };
 
   // rows vem em ordem decrescente. O seletor manual oferece o mês inteiro de cada linha,
@@ -71,14 +72,15 @@ async function planMatches(rows: Array<{ id: string; date: Date }>): Promise<{ b
   const newest = dateToDay(rows[0].date);
   const from = min(monthRange(oldest.slice(0, 7)).from, addDays(oldest, -WINDOW_DAYS));
   const to = max(monthRange(newest.slice(0, 7)).to, addDays(newest, WINDOW_DAYS));
-  const occurrences = await loadPlanOccurrences(from, to);
+  const occurrences = await loadPlanOccurrences(db, from, to);
   if (!occurrences.length) return { byTransaction: new Map(), options: [] };
 
-  const all = await prisma.transaction.findMany({
+  const all = await db.transaction.findMany({
     where: { date: { gte: dayToDate(from), lte: dayToDate(to) } },
     select: { id: true, date: true, amountCents: true, accountId: true },
   });
   const { byTransaction } = await resolvePlanMatches(
+    db,
     all.map((t) => ({ id: t.id, day: dateToDay(t.date), amountCents: t.amountCents, accountId: t.accountId })),
     occurrences,
     todayDay(),
@@ -93,12 +95,12 @@ const max = (a: string, b: string) => (a > b ? a : b);
  * Saldo no fim de cada dia contábil mostrado — ver packages/core/src/server/balances.ts para o método.
  * Devolve null quando alguma conta envolvida não tem saldo conhecido.
  */
-async function dayBalances(accountId: string | null, rows: Array<{ date: Date }>) {
+async function dayBalances(db: Db, accountId: string | null, rows: Array<{ date: Date }>) {
   if (!rows.length) return null;
-  const scope = await balanceScope(accountId);
+  const scope = await balanceScope(db, accountId);
   if (!scope) return null;
 
   // rows vem em ordem decrescente: a última linha é o dia mais antigo da tela.
-  const movements = await movementsByDay(scope.accountIds, dateToDay(rows[rows.length - 1].date));
+  const movements = await movementsByDay(db, scope.accountIds, dateToDay(rows[rows.length - 1].date));
   return { byDay: closingBalances(scope.anchorCents, movements), accountCount: scope.accountCount };
 }

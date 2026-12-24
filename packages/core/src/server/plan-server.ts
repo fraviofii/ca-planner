@@ -1,15 +1,15 @@
 /** Peças do planejamento que dependem do banco (não cabem em plan.ts, que é isomórfico). */
 
-import { prisma } from "./prisma";
+import type { Db } from "./db";
 import { badRequest } from "./http";
 import { currentMonth, dateToDay, isValidDay } from "../dates";
 import type { PlanOccurrenceDto } from "../client";
 import { hasOccurrenceOn, type PaymentType, type PlanRule, type PlanStatus, type Recurrence } from "../plan";
 
 /** Confere categoria e conta informadas; devolve a resposta de erro ou null. */
-export async function checkRefs(categoryId: string | null, accountId: string | null) {
-  if (categoryId && !(await prisma.category.findUnique({ where: { id: categoryId } }))) return badRequest("Categoria não existe.", 404);
-  if (accountId && !(await prisma.account.findUnique({ where: { id: accountId } }))) return badRequest("Conta não existe.", 404);
+export async function checkRefs(db: Db, categoryId: string | null, accountId: string | null) {
+  if (categoryId && !(await db.category.findUnique({ where: { id: categoryId } }))) return badRequest("Categoria não existe.", 404);
+  if (accountId && !(await db.account.findUnique({ where: { id: accountId } }))) return badRequest("Conta não existe.", 404);
   return null;
 }
 
@@ -81,11 +81,11 @@ function overridesValues(item: PlanItemShape, ex: PlanValues): boolean {
 }
 
 /** Carrega o item e confere que o dia pedido é mesmo uma ocorrência dele, no mês corrente. */
-export async function loadOccurrence(id: string, day: unknown) {
+export async function loadOccurrence(db: Db, id: string, day: unknown) {
   if (!isValidDay(day)) return { error: badRequest("Dia deve ser AAAA-MM-DD.") };
   if (day.slice(0, 7) !== currentMonth()) return { error: badRequest("Só é possível alterar o planejamento do mês corrente.") };
 
-  const item = await prisma.planItem.findUnique({ where: { id } });
+  const item = await db.planItem.findUnique({ where: { id } });
   if (!item) return { error: badRequest("Item de planejamento não encontrado.", 404) };
 
   const rule = ruleOf(item);

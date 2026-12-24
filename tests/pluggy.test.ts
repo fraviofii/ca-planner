@@ -75,7 +75,7 @@ describe("sincronização", () => {
     await save();
     expect((await run()).body).toMatchObject({ ok: true, accounts: 1, created: 1, updated: 1 });
     expect(await prisma.transaction.findUniqueOrThrow({ where: { id: "t-alu" } })).toMatchObject({ description: "Aluguel corrigido", categoryId: "aluguel", notes: "linha 1\nlinha 2" });
-    expect(await prisma.transaction.findUniqueOrThrow({ where: { externalId: "n2" } })).toMatchObject({ isTransfer: true, amountCents: 500 });
+    expect(await prisma.transaction.findUniqueOrThrow({ where: { userId_externalId: { userId: "local", externalId: "n2" } } })).toMatchObject({ isTransfer: true, amountCents: 500 });
     expect(await prisma.account.findUniqueOrThrow({ where: { id: "cc" } })).toMatchObject({ name: "Conta nova", balanceCents: 123_456 });
     expect((await run()).body).toMatchObject({ created: 0, updated: 2 });
     expect(await prisma.transaction.count({ where: { externalId: "velha" } })).toBe(0);
@@ -111,5 +111,5 @@ it("importa os JSON da skill e é idempotente", async () => {
   };
   expect((await send()).body.results).toMatchObject([{ total: 2, created: 1, skipped: 1, accounts: ["Inter"] }, { errors: ["Arquivo não é JSON válido."] }]);
   expect((await send()).body.results[0]).toMatchObject({ created: 0, updated: 1 });
-  expect((await prisma.transaction.findUniqueOrThrow({ where: { externalId: "j1" } })).amountCents).toBe(-1050);
+  expect((await prisma.transaction.findUniqueOrThrow({ where: { userId_externalId: { userId: "local", externalId: "j1" } } })).amountCents).toBe(-1050);
 });

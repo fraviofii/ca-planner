@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@ca-planner/core/server/prisma";
+import { withUser } from "@/with-user";
 import { currentMonth, dateToDay, dayToDate, isValidDay, isValidMonth, monthRange } from "@ca-planner/core/dates";
 import { badRequest, readJson } from "@ca-planner/core/server/http";
 import { isPaymentType, isPlanStatus, isRecurrence, occurrencesBetween, statusLocked } from "@ca-planner/core/plan";
@@ -12,12 +12,12 @@ export const dynamic = "force-dynamic";
  * Ocorrências previstas do mês (projetadas das regras, com as exceções aplicadas),
  * mais os totais e as quebras por categoria e por conta.
  */
-export async function GET(req: Request) {
+export const GET = withUser(async (db, req) => {
   const month = new URL(req.url).searchParams.get("month") ?? currentMonth();
   if (!isValidMonth(month)) return badRequest("month deve ser AAAA-MM.");
   const { from, to } = monthRange(month);
 
-  const items = await prisma.planItem.findMany({
+  const items = await db.planItem.findMany({
     where: {
       startDay: { lte: dayToDate(to) },
       OR: [{ endDay: null }, { endDay: { gte: dayToDate(from) } }],
@@ -46,7 +46,7 @@ export async function GET(req: Request) {
     occurrences: occurrences.map(({ categorySortOrder: _ignored, ...o }) => o),
     ...aggregate(occurrences),
   });
-}
+});
 
 type Agg = { incomeCents: number; expenseCents: number; count: number };
 type Bucket = Agg & { id: string | null; name: string };
@@ -113,7 +113,7 @@ interface CreateBody {
 }
 
 /** POST /api/plan — cria um item. Só é possível planejar dentro do mês corrente. */
-export async function POST(req: Request) {
+export const POST = withUser(async (db, req) => {
   const body = await readJson<CreateBody>(req);
 
   if (!isValidDay(body.day)) return badRequest("Dia deve ser AAAA-MM-DD.");
@@ -143,11 +143,12 @@ export async function POST(req: Request) {
   if (!isPlanStatus(status)) return badRequest("Estado inválido.");
   const effectiveStatus = statusLocked(paymentType) ? "OPEN" : status;
 
-  const refs = await checkRefs(body.categoryId ?? null, body.accountId ?? null);
+  const refs = await checkRefs(db, body.categoryId ?? null, body.accountId ?? null);
   if (refs) return refs;
 
-  const item = await prisma.planItem.create({
+  const item = await db.planItem.create({
     data: {
+      userId: db.$userId,
       description,
       amountCents: amountCents as number,
       startDay: dayToDate(body.day),
@@ -161,4 +162,4 @@ export async function POST(req: Request) {
     },
   });
   return NextResponse.json(item, { status: 201 });
-}
+});

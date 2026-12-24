@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import type { Prisma } from "@prisma/client";
-import { prisma } from "@ca-planner/core/server/prisma";
+import { withUser } from "@/with-user";
+import type { Tx } from "@ca-planner/core/server/db";
 import { addDays, currentMonth, dayToDate, isValidDay } from "@ca-planner/core/dates";
 import { badRequest, readJson } from "@ca-planner/core/server/http";
 import { hasOccurrenceOn, isPaymentType, isPlanStatus, isRecurrence, statusLocked, type PlanStatus, type Recurrence } from "@ca-planner/core/plan";
@@ -15,12 +15,12 @@ type Scope = "one" | "future";
  * É o que a página de edição carrega; por isso não exige o mês corrente (quem barra a
  * alteração fora dele são o PATCH e o DELETE).
  */
-export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export const GET = withUser<{ id: string }>(async (db, req, { params }) => {
   const { id } = await params;
   const day = new URL(req.url).searchParams.get("day");
   if (!isValidDay(day)) return badRequest("Dia deve ser AAAA-MM-DD.");
 
-  const item = await prisma.planItem.findUnique({
+  const item = await db.planItem.findUnique({
     where: { id },
     include: { ...planIncludes, exceptions: { where: { day: dayToDate(day) }, include: planIncludes } },
   });
@@ -31,7 +31,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!hasOccurrenceOn(rule, day) || ex?.skipped) return badRequest("Esse dia não é uma ocorrência deste item.", 404);
 
   return NextResponse.json({ occurrence: toOccurrence(item, ex, day, rule), editable: day.slice(0, 7) === currentMonth() });
-}
+});
 
 interface PatchBody {
   day?: string;
@@ -54,12 +54,12 @@ interface PatchBody {
  * na véspera e abre uma nova a partir dali (ou altera a própria regra, quando o dia
  * editado é o começo dela). Só vale para o mês corrente: os outros são leitura.
  */
-export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export const PATCH = withUser<{ id: string }>(async (db, req, { params }) => {
   const { id } = await params;
   const body = await readJson<PatchBody>(req);
 
-  const found = await loadOccurrence(id, body.day);
-  if ("error" in found) return found.error;
+  const found = await loadOccurrence(db, id, body.day);
+  if (found.error) return found.error;
   const { item, rule, day } = found;
 
   const scope: Scope = body.scope === "future" ? "future" : "one";
@@ -70,7 +70,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const categoryId = body.categoryId ?? null;
   const accountId = body.accountId ?? null;
-  const refs = await checkRefs(categoryId, accountId);
+  const refs = await checkRefs(db, categoryId, accountId);
   if (refs) return refs;
 
   const paymentType = body.paymentType ?? null;
@@ -83,7 +83,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   // Exceção: vale só para aquele dia, e guarda a ocorrência inteira.
   if (rule.recurrence !== "NONE" && scope === "one") {
-    const ex = await prisma.planItemException.upsert({
+    const ex = await db.planItemException.upsert({
       where: { itemId_day: { itemId: item.id, day: dayToDate(day) } },
       create: { itemId: item.id, day: dayToDate(day), skipped: false, ...values, status },
       update: { skipped: false, ...values, status },
@@ -108,7 +108,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   // O dia editado é o começo da regra (ou o item nem se repete): altera a própria linha.
   if (day === rule.startDay) {
-    const updated = await prisma.$transaction(async (tx) => {
+    const updated = await db.$transaction(async (tx) => {
       await tx.planItemException.deleteMany({ where: { itemId: item.id, day: { gte: dayToDate(day) } } });
       const row = await tx.planItem.update({
         where: { id: item.id },
@@ -121,24 +121,24 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 
   // Corta a série na véspera e começa outra, com os valores novos, a partir deste dia.
-  const created = await prisma.$transaction(async (tx) => {
+  const created = await db.$transaction(async (tx) => {
     await tx.planItemException.deleteMany({ where: { itemId: item.id, day: { gte: dayToDate(day) } } });
     await tx.planItem.update({ where: { id: item.id }, data: { endDay: dayToDate(addDays(day, -1)) } });
     const row = await tx.planItem.create({
-      data: { ...values, status: ruleStatus, startDay: dayToDate(day), recurrence, endDay: endDay ? dayToDate(endDay) : null },
+      data: { userId: db.$userId, ...values, status: ruleStatus, startDay: dayToDate(day), recurrence, endDay: endDay ? dayToDate(endDay) : null },
     });
     await markStatus(tx, row.id, day, recurrence, status, values);
     return row;
   });
   return NextResponse.json(created, { status: 201 });
-}
+});
 
 /**
  * Guarda o estado de um dia de uma série. A exceção sai com os mesmos valores da regra —
  * o que muda é só o estado —, porque a exceção guarda a ocorrência inteira.
  */
 async function markStatus(
-  tx: Prisma.TransactionClient,
+  tx: Tx,
   itemId: string,
   day: string,
   recurrence: Recurrence,
@@ -150,32 +150,32 @@ async function markStatus(
 }
 
 /** DELETE /api/plan/:id?day=AAAA-MM-DD&scope=one|future */
-export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export const DELETE = withUser<{ id: string }>(async (db, req, { params }) => {
   const { id } = await params;
   const url = new URL(req.url);
   const scope: Scope = url.searchParams.get("scope") === "future" ? "future" : "one";
 
-  const found = await loadOccurrence(id, url.searchParams.get("day"));
-  if ("error" in found) return found.error;
+  const found = await loadOccurrence(db, id, url.searchParams.get("day"));
+  if (found.error) return found.error;
   const { item, rule, day } = found;
 
   if (rule.recurrence === "NONE" || (scope === "future" && day === rule.startDay)) {
-    await prisma.planItem.delete({ where: { id: item.id } }); // leva junto as exceções (cascade)
+    await db.planItem.delete({ where: { id: item.id } }); // leva junto as exceções (cascade)
     return NextResponse.json({ ok: true, removed: "item" });
   }
 
   if (scope === "future") {
-    await prisma.$transaction([
-      prisma.planItemException.deleteMany({ where: { itemId: item.id, day: { gte: dayToDate(day) } } }),
-      prisma.planItem.update({ where: { id: item.id }, data: { endDay: dayToDate(addDays(day, -1)) } }),
+    await db.$transaction([
+      db.planItemException.deleteMany({ where: { itemId: item.id, day: { gte: dayToDate(day) } } }),
+      db.planItem.update({ where: { id: item.id }, data: { endDay: dayToDate(addDays(day, -1)) } }),
     ]);
     return NextResponse.json({ ok: true, removed: "future" });
   }
 
-  await prisma.planItemException.upsert({
+  await db.planItemException.upsert({
     where: { itemId_day: { itemId: item.id, day: dayToDate(day) } },
     create: { itemId: item.id, day: dayToDate(day), skipped: true },
     update: { skipped: true, description: null, amountCents: null, categoryId: null, accountId: null, paymentType: null, status: "OPEN", notes: null },
   });
   return NextResponse.json({ ok: true, removed: "occurrence" });
-}
+});

@@ -6,7 +6,7 @@
  * contas entraram — a coluna Conta é quem separa.
  */
 
-import { prisma } from "../prisma";
+import type { Db } from "../db";
 import { dateToDay } from "../../dates";
 import { periodLabel, transactionWhere, TRANSFER_LABEL, type TransactionFilters } from "../transaction-filters";
 
@@ -51,13 +51,13 @@ export class TooManyRowsError extends Error {
   }
 }
 
-export async function loadExportData(filters: TransactionFilters): Promise<ExportData> {
+export async function loadExportData(db: Db, filters: TransactionFilters): Promise<ExportData> {
   const where = transactionWhere(filters);
 
-  const count = await prisma.transaction.count({ where });
+  const count = await db.transaction.count({ where });
   if (count > MAX_ROWS) throw new TooManyRowsError(count);
 
-  const found = await prisma.transaction.findMany({
+  const found = await db.transaction.findMany({
     where,
     orderBy: [{ date: "asc" }, { createdAt: "asc" }],
     include: {
@@ -92,33 +92,33 @@ export async function loadExportData(filters: TransactionFilters): Promise<Expor
   return {
     rows,
     totals,
-    summary: await summaryLines(filters, rows),
+    summary: await summaryLines(db, filters, rows),
     periodLabel: periodLabel(filters),
     filenameBase: filenameBase(filters),
   };
 }
 
-async function summaryLines(filters: TransactionFilters, rows: ExportRow[]): Promise<Array<[string, string]>> {
+async function summaryLines(db: Db, filters: TransactionFilters, rows: ExportRow[]): Promise<Array<[string, string]>> {
   const lines: Array<[string, string]> = [["Período", periodLabel(filters)]];
 
-  lines.push(["Contas", await accountsLabel(filters.accountIds)]);
-  lines.push(["Categoria", await categoryLabel(filters.categoryId)]);
+  lines.push(["Contas", await accountsLabel(db, filters.accountIds)]);
+  lines.push(["Categoria", await categoryLabel(db, filters.categoryId)]);
   lines.push(["Transferências", TRANSFER_LABEL[filters.transfers]]);
   if (filters.q) lines.push(["Busca", filters.q]);
   lines.push(["Lançamentos", String(rows.length)]);
   return lines;
 }
 
-async function accountsLabel(accountIds: string[]): Promise<string> {
+async function accountsLabel(db: Db, accountIds: string[]): Promise<string> {
   if (!accountIds.length) return "todas as contas";
-  const accounts = await prisma.account.findMany({ where: { id: { in: accountIds } }, orderBy: { name: "asc" }, select: { name: true } });
+  const accounts = await db.account.findMany({ where: { id: { in: accountIds } }, orderBy: { name: "asc" }, select: { name: true } });
   return accounts.map((a) => a.name).join(", ") || "todas as contas";
 }
 
-async function categoryLabel(categoryId: string | null): Promise<string> {
+async function categoryLabel(db: Db, categoryId: string | null): Promise<string> {
   if (!categoryId) return "todas";
   if (categoryId === "none") return "sem categoria";
-  const category = await prisma.category.findUnique({ where: { id: categoryId }, select: { name: true, group: { select: { name: true } } } });
+  const category = await db.category.findUnique({ where: { id: categoryId }, select: { name: true, group: { select: { name: true } } } });
   return category ? `${category.group.name} › ${category.name}` : "todas";
 }
 

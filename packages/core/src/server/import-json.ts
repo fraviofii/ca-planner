@@ -10,7 +10,7 @@
  * A conta é criada se não existir (sem conexão vinculada). Quando a mesma conta for
  * sincronizada pela Pluggy depois, o accountId casa e a conexão passa a ser vinculada.
  */
-import { prisma } from "./prisma";
+import type { Db } from "./db";
 import { toCents } from "../money";
 import { isValidDay } from "../dates";
 import { upsertTransaction } from "./sync";
@@ -42,7 +42,7 @@ export interface ImportResult {
   errors: string[];
 }
 
-export async function importSkillJson(file: string, content: string): Promise<ImportResult> {
+export async function importSkillJson(db: Db, file: string, content: string): Promise<ImportResult> {
   const result: ImportResult = { file, total: 0, created: 0, updated: 0, skipped: 0, accounts: [], errors: [] };
 
   let parsed: unknown;
@@ -74,10 +74,10 @@ export async function importSkillJson(file: string, content: string): Promise<Im
     const accountName = det.conta ?? "Conta importada";
     let accountDbId = accountCache.get(accountExternalId);
     if (!accountDbId) {
-      const acc = await prisma.account.upsert({
-        where: { externalId: accountExternalId },
+      const acc = await db.account.upsert({
+        where: { userId_externalId: { userId: db.$userId, externalId: accountExternalId } },
         update: {},
-        create: { externalId: accountExternalId, name: accountName, bankName: accountName, type: "BANK" },
+        create: { userId: db.$userId, externalId: accountExternalId, name: accountName, bankName: accountName, type: "BANK" },
       });
       accountDbId = acc.id;
       accountCache.set(accountExternalId, acc.id);
@@ -85,7 +85,7 @@ export async function importSkillJson(file: string, content: string): Promise<Im
     }
 
     const sign = String(t.tipoOperacao ?? "").toUpperCase().startsWith("D") ? -1 : 1;
-    const outcome = await upsertTransaction(accountDbId, {
+    const outcome = await upsertTransaction(db, accountDbId, {
       externalId,
       day,
       amountCents: sign * Math.abs(toCents(t.valor ?? 0)),

@@ -1,4 +1,4 @@
-import { prisma } from "./prisma";
+import type { Db } from "./db";
 import { toCents } from "../money";
 import { dayToDate } from "../dates";
 import { ConsentExpiredError, PluggyClient, PluggyError } from "./pluggy/client";
@@ -22,10 +22,10 @@ export interface SyncResult {
  * banco (valor, descrição, status) e preserva categoria, flag de transferência e notas.
  */
 export async function upsertTransaction(
-  accountDbId: string,
+  db: Db, accountDbId: string,
   n: NormalizedTransaction,
 ): Promise<"created" | "updated"> {
-  const existing = await prisma.transaction.findUnique({ where: { externalId: n.externalId }, select: { id: true } });
+  const existing = await db.transaction.findUnique({ where: { userId_externalId: { userId: db.$userId, externalId: n.externalId } }, select: { id: true } });
   const fromBank = {
     date: dayToDate(n.day),
     amountCents: n.amountCents,
@@ -37,11 +37,12 @@ export async function upsertTransaction(
     raw: n.raw,
   };
   if (existing) {
-    await prisma.transaction.update({ where: { id: existing.id }, data: { ...fromBank, accountId: accountDbId } });
+    await db.transaction.update({ where: { id: existing.id }, data: { ...fromBank, accountId: accountDbId } });
     return "updated";
   }
-  await prisma.transaction.create({
+  await db.transaction.create({
     data: {
+      userId: db.$userId,
       externalId: n.externalId,
       accountId: accountDbId,
       ...fromBank,
@@ -52,11 +53,11 @@ export async function upsertTransaction(
 }
 
 /** Sincroniza uma conexão no período [from, to] (dias AAAA-MM-DD). Só contas BANK. */
-export async function syncConnection(connectionId: string, from: string, to: string): Promise<SyncResult> {
-  const conn = await prisma.connection.findUniqueOrThrow({ where: { id: connectionId } });
+export async function syncConnection(db: Db, connectionId: string, from: string, to: string): Promise<SyncResult> {
+  const conn = await db.connection.findUniqueOrThrow({ where: { id: connectionId } });
   const result: SyncResult = { connectionId, nickname: conn.nickname, ok: false, accounts: 0, created: 0, updated: 0, from, to };
 
-  const { creds } = await getPluggyCredentials();
+  const { creds } = await getPluggyCredentials(db);
   if (!creds) {
     result.error = "Credenciais da Pluggy não configuradas. Cadastre clientId e clientSecret em Conexões › Credenciais da Pluggy.";
     return result;
@@ -65,7 +66,7 @@ export async function syncConnection(connectionId: string, from: string, to: str
 
   try {
     const item = await client.checkHealth(conn.itemId);
-    await prisma.connection.update({
+    await db.connection.update({
       where: { id: conn.id },
       data: { status: item.status ?? null, lastError: null },
     });
@@ -73,8 +74,8 @@ export async function syncConnection(connectionId: string, from: string, to: str
     const accounts = await client.accounts(conn.itemId);
     for (const acc of accounts) {
       const bankName = item.connector?.name ?? null;
-      const dbAccount = await prisma.account.upsert({
-        where: { externalId: acc.id },
+      const dbAccount = await db.account.upsert({
+        where: { userId_externalId: { userId: db.$userId, externalId: acc.id } },
         update: {
           connectionId: conn.id,
           name: acc.name,
@@ -86,6 +87,7 @@ export async function syncConnection(connectionId: string, from: string, to: str
           balanceCents: acc.balance != null ? toCents(acc.balance) : null,
         },
         create: {
+          userId: db.$userId,
           externalId: acc.id,
           connectionId: conn.id,
           name: acc.name,
@@ -107,18 +109,18 @@ export async function syncConnection(connectionId: string, from: string, to: str
       for await (const t of client.transactions(acc.id, from, to)) {
         const n = normalizeTransaction(t, acc);
         if (!n.day) continue;
-        const outcome = await upsertTransaction(dbAccount.id, n);
+        const outcome = await upsertTransaction(db, dbAccount.id, n);
         if (outcome === "created") result.created++;
         else result.updated++;
       }
     }
 
-    await prisma.connection.update({ where: { id: conn.id }, data: { lastSyncAt: new Date(), lastError: null } });
+    await db.connection.update({ where: { id: conn.id }, data: { lastSyncAt: new Date(), lastError: null } });
     result.ok = true;
   } catch (e) {
     const message = e instanceof PluggyError ? e.message : `Erro inesperado: ${(e as Error).message}`;
     result.error = e instanceof ConsentExpiredError ? `Consentimento: ${message}` : message;
-    await prisma.connection.update({
+    await db.connection.update({
       where: { id: conn.id },
       data: { lastError: result.error, ...(e instanceof ConsentExpiredError ? { status: "LOGIN_ERROR" } : {}) },
     });
