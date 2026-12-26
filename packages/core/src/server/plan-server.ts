@@ -1,16 +1,15 @@
 /** Peças do planejamento que dependem do banco (não cabem em plan.ts, que é isomórfico). */
 
 import type { Db } from "./db";
-import { badRequest } from "./http";
+import { OperationError } from "./operation-error";
 import { currentMonth, dateToDay, isValidDay } from "../dates";
 import type { PlanOccurrenceDto } from "../client";
 import { hasOccurrenceOn, type PaymentType, type PlanRule, type PlanStatus, type Recurrence } from "../plan";
 
-/** Confere categoria e conta informadas; devolve a resposta de erro ou null. */
-export async function checkRefs(db: Db, categoryId: string | null, accountId: string | null) {
-  if (categoryId && !(await db.category.findUnique({ where: { id: categoryId } }))) return badRequest("Categoria não existe.", 404);
-  if (accountId && !(await db.account.findUnique({ where: { id: accountId } }))) return badRequest("Conta não existe.", 404);
-  return null;
+/** Recusa categoria ou conta que não existam. */
+export async function checkRefs(db: Db, categoryId: string | null, accountId: string | null): Promise<void> {
+  if (categoryId && !(await db.category.findUnique({ where: { id: categoryId } }))) throw new OperationError("Categoria não existe.", 404);
+  if (accountId && !(await db.account.findUnique({ where: { id: accountId } }))) throw new OperationError("Conta não existe.", 404);
 }
 
 /** O que o GET precisa saber de uma categoria para montar a ocorrência. */
@@ -82,14 +81,14 @@ function overridesValues(item: PlanItemShape, ex: PlanValues): boolean {
 
 /** Carrega o item e confere que o dia pedido é mesmo uma ocorrência dele, no mês corrente. */
 export async function loadOccurrence(db: Db, id: string, day: unknown) {
-  if (!isValidDay(day)) return { error: badRequest("Dia deve ser AAAA-MM-DD.") };
-  if (day.slice(0, 7) !== currentMonth()) return { error: badRequest("Só é possível alterar o planejamento do mês corrente.") };
+  if (!isValidDay(day)) throw new OperationError("Dia deve ser AAAA-MM-DD.");
+  if (day.slice(0, 7) !== currentMonth()) throw new OperationError("Só é possível alterar o planejamento do mês corrente.");
 
   const item = await db.planItem.findUnique({ where: { id } });
-  if (!item) return { error: badRequest("Item de planejamento não encontrado.", 404) };
+  if (!item) throw new OperationError("Item de planejamento não encontrado.", 404);
 
   const rule = ruleOf(item);
-  if (!hasOccurrenceOn(rule, day)) return { error: badRequest("Esse dia não é uma ocorrência deste item.") };
+  if (!hasOccurrenceOn(rule, day)) throw new OperationError("Esse dia não é uma ocorrência deste item.");
 
   return { item, rule, day };
 }

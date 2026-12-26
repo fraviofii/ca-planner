@@ -1625,6 +1625,569 @@ exports[`leituras > transações sem categoria e sem transferências 1`] = `
 }
 `;
 
+exports[`recusas > alterar: categoria 1`] = `
+{
+  "body": {
+    "error": "Categoria não existe.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > alterar: conta 1`] = `
+{
+  "body": {
+    "error": "Conta não existe.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > alterar: descrição 1`] = `
+{
+  "body": {
+    "error": "Descrição obrigatória.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > alterar: dia 1`] = `
+{
+  "body": {
+    "error": "Dia deve ser AAAA-MM-DD.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > alterar: estado 1`] = `
+{
+  "body": {
+    "error": "Estado inválido.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > alterar: fim antes do início 1`] = `
+{
+  "body": {
+    "error": "Data-fim é anterior ao início.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > alterar: fim inválido 1`] = `
+{
+  "body": {
+    "error": "Data-fim deve ser AAAA-MM-DD.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > alterar: forma de pagamento 1`] = `
+{
+  "body": {
+    "error": "Forma de pagamento inválida.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > alterar: item 1`] = `
+{
+  "body": {
+    "error": "Item de planejamento não encontrado.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > alterar: não é dela 1`] = `
+{
+  "body": {
+    "error": "Esse dia não é uma ocorrência deste item.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > alterar: outro mês 1`] = `
+{
+  "body": {
+    "error": "Só é possível alterar o planejamento do mês corrente.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > alterar: recorrência 1`] = `
+{
+  "body": {
+    "error": "Recorrência inválida.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > alterar: valor 1`] = `
+{
+  "body": {
+    "error": "Valor obrigatório.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > apagar: dia 1`] = `
+{
+  "body": {
+    "error": "Dia deve ser AAAA-MM-DD.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > apagar: item 1`] = `
+{
+  "body": {
+    "error": "Item de planejamento não encontrado.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > criar: categoria 1`] = `
+{
+  "body": {
+    "error": "Categoria não existe.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > criar: conta 1`] = `
+{
+  "body": {
+    "error": "Conta não existe.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > criar: descrição 1`] = `
+{
+  "body": {
+    "error": "Descrição obrigatória.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > criar: dia 1`] = `
+{
+  "body": {
+    "error": "Dia deve ser AAAA-MM-DD.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > criar: estado 1`] = `
+{
+  "body": {
+    "error": "Estado inválido.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > criar: fim antes do início 1`] = `
+{
+  "body": {
+    "error": "Data-fim é anterior ao início.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > criar: fim inválido 1`] = `
+{
+  "body": {
+    "error": "Data-fim deve ser AAAA-MM-DD.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > criar: fim sem recorrência 1`] = `
+{
+  "body": {
+    "error": "Item sem recorrência não tem data-fim.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > criar: forma de pagamento 1`] = `
+{
+  "body": {
+    "error": "Forma de pagamento inválida.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > criar: outro mês 1`] = `
+{
+  "body": {
+    "error": "Só é possível lançar no mês corrente.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > criar: recorrência 1`] = `
+{
+  "body": {
+    "error": "Recorrência inválida.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > criar: valor 1`] = `
+{
+  "body": {
+    "error": "Valor obrigatório.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > desfazer vínculo: sem transação 1`] = `
+{
+  "body": {
+    "error": "transactionId obrigatório.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > estado: débito automático 1`] = `
+{
+  "body": {
+    "error": "Débito automático: o banco debita sozinho, não há estado para marcar.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > estado: inválido 1`] = `
+{
+  "body": {
+    "error": "Estado inválido.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > estado: pulada 1`] = `
+{
+  "body": {
+    "error": "Esse dia não é uma ocorrência deste item.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > fluxo: conta 1`] = `
+{
+  "body": {
+    "error": "Conta não existe.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > lote: categoria 1`] = `
+{
+  "body": {
+    "error": "Categoria não existe.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > lote: sem ids 1`] = `
+{
+  "body": {
+    "error": "Informe ids.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > lote: vazio 1`] = `
+{
+  "body": {
+    "error": "Nada para atualizar.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > ocorrência: dia 1`] = `
+{
+  "body": {
+    "error": "Dia deve ser AAAA-MM-DD.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > ocorrência: item 1`] = `
+{
+  "body": {
+    "error": "Item de planejamento não encontrado.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > ocorrência: não é dela 1`] = `
+{
+  "body": {
+    "error": "Esse dia não é uma ocorrência deste item.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > ocorrência: pulada 1`] = `
+{
+  "body": {
+    "error": "Esse dia não é uma ocorrência deste item.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > plano: mês 1`] = `
+{
+  "body": {
+    "error": "month deve ser AAAA-MM.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > resumo: data 1`] = `
+{
+  "body": {
+    "error": "Datas devem ser AAAA-MM-DD.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > transação: categoria inexistente 1`] = `
+{
+  "body": {
+    "error": "Categoria não existe.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > transação: categoria inválida 1`] = `
+{
+  "body": {
+    "error": "categoryId inválido.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > transação: inexistente 1`] = `
+{
+  "body": {
+    "error": "Transação não encontrada.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > transação: isTransfer 1`] = `
+{
+  "body": {
+    "error": "isTransfer deve ser booleano.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > transação: vazio 1`] = `
+{
+  "body": {
+    "error": "Nada para atualizar.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > transações: data 1`] = `
+{
+  "body": {
+    "error": "Datas devem ser AAAA-MM-DD.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > vínculo: dia 1`] = `
+{
+  "body": {
+    "error": "Dia da ocorrência deve ser AAAA-MM-DD.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > vínculo: item 1`] = `
+{
+  "body": {
+    "error": "Item de planejamento não encontrado.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`recusas > vínculo: não é dela 1`] = `
+{
+  "body": {
+    "error": "Esse dia não é uma ocorrência deste item.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > vínculo: sem transação 1`] = `
+{
+  "body": {
+    "error": "transactionId obrigatório.",
+  },
+  "status": 400,
+}
+`;
+
+exports[`recusas > vínculo: transação 1`] = `
+{
+  "body": {
+    "error": "Transação não encontrada.",
+  },
+  "status": 404,
+}
+`;
+
+exports[`respostas das gravações do planejamento > cria 1`] = `
+{
+  "body": {
+    "accountId": null,
+    "amountCents": -500,
+    "categoryId": null,
+    "description": "Curso",
+    "endDay": "2026-12-18T00:00:00.000Z",
+    "id": "string",
+    "notes": "a",
+    "paymentType": null,
+    "recurrence": "MONTHLY",
+    "startDay": "2026-09-18T00:00:00.000Z",
+    "status": "OPEN",
+  },
+  "status": 201,
+}
+`;
+
+exports[`respostas das gravações do planejamento > esta e as futuras 1`] = `
+{
+  "body": {
+    "accountId": null,
+    "amountCents": -100,
+    "categoryId": null,
+    "description": "Novo",
+    "endDay": null,
+    "id": "string",
+    "notes": null,
+    "paymentType": null,
+    "recurrence": "MONTHLY",
+    "startDay": "2026-09-08T00:00:00.000Z",
+    "status": "OPEN",
+  },
+  "status": 201,
+}
+`;
+
+exports[`respostas das gravações do planejamento > sem série 1`] = `
+{
+  "body": {
+    "accountId": null,
+    "amountCents": -100,
+    "categoryId": null,
+    "description": "Novo",
+    "endDay": null,
+    "id": "string",
+    "notes": null,
+    "paymentType": null,
+    "recurrence": "NONE",
+    "startDay": "2026-09-25T00:00:00.000Z",
+    "status": "DONE",
+  },
+  "status": 200,
+}
+`;
+
+exports[`respostas das gravações do planejamento > série inteira 1`] = `
+{
+  "body": {
+    "accountId": null,
+    "amountCents": -100,
+    "categoryId": null,
+    "description": "Novo",
+    "endDay": null,
+    "id": "string",
+    "notes": null,
+    "paymentType": null,
+    "recurrence": "WEEKLY",
+    "startDay": "2026-09-03T00:00:00.000Z",
+    "status": "OPEN",
+  },
+  "status": 200,
+}
+`;
+
+exports[`respostas das gravações do planejamento > só uma 1`] = `
+{
+  "body": {
+    "accountId": null,
+    "amountCents": -100,
+    "categoryId": null,
+    "day": "2026-09-10T00:00:00.000Z",
+    "description": "Novo",
+    "id": "string",
+    "itemId": "p-sem",
+    "notes": null,
+    "paymentType": null,
+    "skipped": false,
+    "status": "DONE",
+  },
+  "status": 200,
+}
+`;
+
 exports[`transações > exporta csv, xlsx e pdf 1`] = `
 "﻿Data;Conta;Banco;Descrição;Contraparte;Grupo;Categoria;Valor;Transferência;Situação;Notas
 05/09/2026;Conta corrente;Santander;Salário ACME;;Receitas;Salário;5000,00;não;;

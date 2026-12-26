@@ -9,6 +9,7 @@
  * Um teste confere que nenhuma rota ficou de fora e qual é o nível de cada uma.
  */
 import { AccountError } from "@ca-planner/core/server/auth/error";
+import { OperationError } from "@ca-planner/core/server/operation-error";
 import { isLoopbackRequest, isSameOrigin } from "@ca-planner/core/server/auth/origin";
 import { readSession, type AuthUser } from "@ca-planner/core/server/auth/sessions";
 import { dbFor, type Db } from "@ca-planner/core/server/db";
@@ -34,7 +35,7 @@ function logError(req: Request, e: unknown) {
   console.error([`${req.method} ${new URL(req.url).pathname}: ${error.name}: ${message}`, ...frames].join("\n"));
 }
 
-/** O que vale para todas: de onde veio o pedido, erros de conta e nada em cache. */
+/** O que vale para todas: de onde veio o pedido, recusas das regras e nada em cache. */
 function route<P>(access: Access, handler: (req: Request, ctx: Context<P>) => Promise<Response>) {
   const wrapped = async (req: Request, ctx: Context<P>): Promise<Response> => {
     let resp: Response;
@@ -44,7 +45,7 @@ function route<P>(access: Access, handler: (req: Request, ctx: Context<P>) => Pr
       try {
         resp = await handler(req, ctx);
       } catch (e) {
-        if (e instanceof AccountError) resp = fail(e.status, e.message);
+        if (e instanceof OperationError) resp = fail(e.status, e.message);
         else {
           logError(req, e);
           resp = fail(500, "Erro inesperado no servidor.");
