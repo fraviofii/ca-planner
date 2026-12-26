@@ -169,3 +169,89 @@ describe("planejamento", () => {
     expect((await put("t-alu", "p-alu", "2026-09-09")).status).toBe(400);
   });
 });
+
+/** O texto e o estado de cada recusa são parte do contrato: a interface mostra a mensagem como vem. */
+describe("recusas", () => {
+  const ok = { description: "x", amountCents: -100 };
+  const patchTx = (body: unknown, id = "t-luz") => call(transaction.PATCH, "/", { method: "PATCH", body, params: { id } });
+  const bulkTx = (body: unknown) => call(bulk.POST, "/", { method: "POST", body });
+  const post = (body: object) => call(plan.POST, "/", { method: "POST", body: { ...ok, day: "2026-09-18", ...body } });
+  const patch = (body: object, id = "p-alu") => call(planItem.PATCH, "/", { method: "PATCH", body: { ...ok, day: "2026-09-08", ...body }, params: { id } });
+  const status = (body: object, id = "p-alu") => call(planStatus.PATCH, "/", { method: "PATCH", body: { day: "2026-09-08", status: "DONE", ...body }, params: { id } });
+  const match = (body: object) => call(planMatch.PUT, "/", { method: "PUT", body });
+  const one = (query: string, id = "p-alu") => call(planItem.GET, `/api/plan/${id}${query}`, { params: { id } });
+  const del = (query: string, id = "p-alu") => call(planItem.DELETE, `/api/plan/${id}${query}`, { method: "DELETE", params: { id } });
+
+  it.each<[string, () => Promise<{ status: number; body: unknown }>]>([
+    ["transações: data", () => call(transactions.GET, "/api/transactions?to=x")],
+    ["resumo: data", () => call(summary.GET, "/api/summary?from=x")],
+    ["fluxo: conta", () => call(cashflow.GET, "/api/cashflow?accountId=nada")],
+    ["transação: categoria inválida", () => patchTx({ categoryId: 1 })],
+    ["transação: categoria inexistente", () => patchTx({ categoryId: "nada" })],
+    ["transação: isTransfer", () => patchTx({ isTransfer: "sim" })],
+    ["transação: vazio", () => patchTx({})],
+    ["transação: inexistente", () => patchTx({ notes: "x" }, "nada")],
+    ["lote: sem ids", () => bulkTx({ categoryId: null })],
+    ["lote: categoria", () => bulkTx({ ids: ["t-luz"], categoryId: "nada" })],
+    ["lote: vazio", () => bulkTx({ ids: ["t-luz"] })],
+    ["plano: mês", () => call(plan.GET, "/api/plan?month=x")],
+    ["criar: dia", () => post({ day: "x" })],
+    ["criar: outro mês", () => post({ day: "2026-10-01" })],
+    ["criar: descrição", () => post({ description: " " })],
+    ["criar: valor", () => post({ amountCents: 1.5 })],
+    ["criar: recorrência", () => post({ recurrence: "x" })],
+    ["criar: fim sem recorrência", () => post({ endDay: "2026-09-20" })],
+    ["criar: fim inválido", () => post({ recurrence: "MONTHLY", endDay: "x" })],
+    ["criar: fim antes do início", () => post({ recurrence: "MONTHLY", endDay: "2026-09-01" })],
+    ["criar: forma de pagamento", () => post({ paymentType: "x" })],
+    ["criar: estado", () => post({ status: "x" })],
+    ["criar: categoria", () => post({ categoryId: "nada" })],
+    ["criar: conta", () => post({ accountId: "nada" })],
+    ["ocorrência: dia", () => one("")],
+    ["ocorrência: item", () => one("?day=2026-09-08", "nada")],
+    ["ocorrência: não é dela", () => one("?day=2026-09-09")],
+    ["ocorrência: pulada", () => one("?day=2026-09-24", "p-sem")],
+    ["alterar: dia", () => patch({ day: "x" })],
+    ["alterar: outro mês", () => patch({ day: "2026-10-08" })],
+    ["alterar: item", () => patch({}, "nada")],
+    ["alterar: não é dela", () => patch({ day: "2026-09-09" })],
+    ["alterar: descrição", () => patch({ description: "" })],
+    ["alterar: valor", () => patch({ amountCents: 0 })],
+    ["alterar: categoria", () => patch({ categoryId: "nada" })],
+    ["alterar: conta", () => patch({ accountId: "nada" })],
+    ["alterar: forma de pagamento", () => patch({ paymentType: "x" })],
+    ["alterar: estado", () => patch({ status: "x" })],
+    ["alterar: recorrência", () => patch({ scope: "future", recurrence: "x" })],
+    ["alterar: fim inválido", () => patch({ scope: "future", endDay: "x" })],
+    ["alterar: fim antes do início", () => patch({ scope: "future", endDay: "2026-09-01" })],
+    ["estado: inválido", () => status({ status: "x" })],
+    ["estado: débito automático", () => status({ day: "2026-09-20" }, "p-deb")],
+    ["estado: pulada", () => status({ day: "2026-09-24" }, "p-sem")],
+    ["apagar: dia", () => del("")],
+    ["apagar: item", () => del("?day=2026-09-08", "nada")],
+    ["vínculo: sem transação", () => match({})],
+    ["vínculo: transação", () => match({ transactionId: "nada" })],
+    ["vínculo: dia", () => match({ transactionId: "t-luz", itemId: "p-alu" })],
+    ["vínculo: item", () => match({ transactionId: "t-luz", itemId: "nada", day: "2026-09-08" })],
+    ["vínculo: não é dela", () => match({ transactionId: "t-luz", itemId: "p-alu", day: "2026-09-09" })],
+    ["desfazer vínculo: sem transação", () => call(planMatch.DELETE, "/api/plan-match", { method: "DELETE" })],
+  ])("%s", async (_label, send) => {
+    const r = await send();
+    expect(r.status).toBeGreaterThanOrEqual(400);
+    expect(r).toMatchSnapshot();
+  });
+});
+
+/** O que cada gravação devolve, para a troca de lugar das regras não mudar nada sem querer. */
+it("respostas das gravações do planejamento", async () => {
+  const anyId = (r: { status: number; body: any }) => ({ status: r.status, body: { ...r.body, id: typeof r.body.id } });
+  const change = (id: string, body: object) => call(planItem.PATCH, "/", { method: "PATCH", body: { description: "Novo", amountCents: -100, status: "DONE", ...body }, params: { id } });
+  expect(anyId(await call(plan.POST, "/", { method: "POST", body: { day: "2026-09-18", description: " Curso ", amountCents: -500, recurrence: "MONTHLY", endDay: "2026-12-18", notes: " a " } }))).toMatchSnapshot("cria");
+  expect(anyId(await change("p-sem", { day: "2026-09-10" }))).toMatchSnapshot("só uma");
+  expect(anyId(await change("p-uni", { day: "2026-09-25" }))).toMatchSnapshot("sem série");
+  expect(anyId(await change("p-sem", { day: "2026-09-03", scope: "future" }))).toMatchSnapshot("série inteira");
+  const cut = await change("p-alu", { day: "2026-09-08", scope: "future" });
+  expect(anyId(cut)).toMatchSnapshot("esta e as futuras");
+  const saved = await prisma.planItemException.findMany({ where: { itemId: cut.body.id }, select: { status: true, skipped: true, description: true } });
+  expect(saved).toEqual([{ status: "DONE", skipped: false, description: "Novo" }]);
+});
