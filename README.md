@@ -153,9 +153,9 @@ sincronizada, a conta é reconhecida e vinculada.
 - **Conexões** — cadastro de itens da Pluggy, sincronização por período (uma ou todas),
   contas de cada conexão (ativar/ignorar), importação de JSON e um registro da sessão.
 
-- **Assistentes de IA** — no servidor, uma chave por assistente deixa o Claude Code (ou outro
-  que fale MCP) consultar as finanças de quem a criou, só para leitura. Nasce desligado; ver
-  [docs/servidor.md](docs/servidor.md#assistentes-de-ia).
+- **Assistentes de IA** — no servidor, uma chave por assistente deixa o Claude Desktop, o
+  Claude Code ou outro que fale MCP consultar as finanças de quem a criou, só para leitura. Nasce desligado; ver
+  [docs/assistentes.md](docs/assistentes.md).
 
 ## Modo servidor
 
@@ -225,6 +225,7 @@ Um workspace do npm:
 apps/web                    a interface: Next.js exportado como arquivos estáticos (SPA)
 apps/api                    a API: rotas REST em src/app/api; também entrega a interface (src/serve-web.ts)
 apps/desktop                os dois apps: main.cjs (autônomo: janela + servidor local) e connect.cjs + connect/
+apps/bridge                 a extensão do Claude Desktop (npm run build -w @ca-planner/bridge gera release/CA-Planner.mcpb)
 packages/core/src           regras que rodam no navegador e no servidor: datas, valores, plano, tipos da API
 packages/core/src/server    só no servidor: acesso ao banco por usuário, sincronização, Pluggy, segredos, exportação
 prisma/                     schema, migrações e categorias iniciais

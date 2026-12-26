@@ -1,0 +1,18 @@
+{
+  "name": "@ca-planner/bridge",
+  "version": "0.1.2",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "description": "Ponte entre o Claude Desktop e um servidor CA Planner, empacotada como extensão (.mcpb).",
+  "scripts": {
+    "build": "tsx build.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "^2.1.2",
+    "@ca-planner/core": "*",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@modelcontextprotocol/server": "^2.6.0"
+  }
+}

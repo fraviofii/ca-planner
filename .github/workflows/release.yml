@@ -86,12 +86,18 @@ jobs:
           # Sem certificado: não tenta assinar com o que houver no runner.
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
+      # Uma só serve para os três sistemas.
+      - name: Extensão do Claude Desktop
+        if: matrix.name == 'Linux'
+        run: npm run build -w @ca-planner/bridge
+
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ matrix.name }}
           path: |
             release/${{ matrix.files }}
             release/connect/${{ matrix.files }}
+            release/*.mcpb
           if-no-files-found: error
 
   image:
@@ -146,11 +152,11 @@ jobs:
           merge-multiple: true
 
       # Os do Connect vêm numa subpasta, e a release só aceita arquivos.
-      - name: Juntar os seis instaladores
+      - name: Juntar os seis instaladores e a extensão
         run: |
           find dist -mindepth 2 -type f -exec mv -n -t dist {} +
           find dist -mindepth 1 -type d -empty -delete
-          test "$(find dist -maxdepth 1 -type f | wc -l)" = 6
+          test "$(find dist -maxdepth 1 -type f | wc -l)" = 7
 
       - name: Notas da release
         run: bash .github/scripts/release-notes.sh "$TAG" dist > notes.md && cat notes.md
