@@ -12,6 +12,8 @@ import { prisma } from "@test-server/prisma";
 import { dayToDate } from "@test-shared/dates";
 import { createSession, sessionCookie } from "@test-server/auth/sessions";
 import { accessOf } from "@/with-user";
+import { TOOLS } from "@test-server/assistant/tools";
+import { connect, newKey } from "./assistant-helpers";
 import { raw, seed } from "./helpers";
 
 let cookie = "";
@@ -108,6 +110,12 @@ const OTHER: Record<string, string> = {
   "admin/users/[id] PATCH": "admin",
   "admin/users/[id] DELETE": "admin",
   "admin/users/[id]/link POST": "admin",
+  // Testadas em assistant.test.ts; o que o assistente lê, em TOOL_CALLS.
+  "assistants GET": "user",
+  "assistants POST": "user",
+  "assistants DELETE": "user",
+  "assistants/enabled PUT": "admin",
+  "mcp POST": "assistant",
 };
 
 it("toda rota tem um nível de acesso e um caso aqui; sem sessão, só as públicas atendem", async () => {
@@ -147,6 +155,33 @@ describe("com os ids da Ana, o Beto recebe o mesmo que com ids inexistentes, e n
     expect(theirs.status).toBe(missing.status);
     expect(theirs.text.replace(/"cc"/g, '"nada"')).toBe(missing.text);
   });
+});
+
+/** Ferramenta de assistente → chamadas com ids da Ana. Vazio = só recebe datas. */
+const TOOL_CALLS: Record<string, Array<Record<string, unknown>>> = {
+  get_overview: [],
+  search_transactions: [{}, { accountId: "cc" }, { categoryId: "aluguel" }, { text: "Imobili" }],
+  get_spending_summary: [{ from: "2026-08-01", to: "2026-09-30" }, { from: "2026-08-01", to: "2026-09-30", accountId: "cc" }],
+  get_month_plan: [],
+  get_cash_flow: [{}, { accountId: "cc" }],
+  list_categories: [],
+  list_upcoming_payments: [{ days: 60 }],
+};
+
+it("toda ferramenta de assistente tem um caso aqui, e a chave do Beto não lê nada da Ana", async () => {
+  expect(Object.keys(TOOL_CALLS).sort()).toEqual(Object.keys(TOOLS).sort());
+  const bot = await connect(await newKey("beto"));
+  const before = await dump();
+  for (const [name, calls] of Object.entries(TOOL_CALLS)) {
+    for (const args of calls.length ? calls : [{}]) {
+      const label = `${name} ${JSON.stringify(args)}`;
+      const theirs = await bot.use(name, args);
+      expect(theirs.text, label).not.toMatch(SECRETS);
+      const missing = await bot.use(name, JSON.parse(JSON.stringify(args).replace(/"(cc|aluguel)"/g, '"nada"')));
+      expect(theirs, label).toEqual(missing);
+    }
+  }
+  expect(await dump()).toBe(before);
 });
 
 it("a mesma conta conjunta pode existir para os dois, sem um sobrescrever o outro", async () => {
@@ -201,7 +236,7 @@ describe("cliente restrito", () => {
 
 it("só o núcleo de acesso usa o cliente sem restrição", () => {
   const root = path.resolve(import.meta.dirname, "..");
-  const allowed = ["admin/import-db.ts", "auth/sessions.ts", "auth/users.ts", "db.ts", "owner.ts"].map((f) => `packages/core/src/server/${f}`);
+  const allowed = ["admin/import-db.ts", "auth/assistants.ts", "auth/sessions.ts", "auth/users.ts", "db.ts", "owner.ts"].map((f) => `packages/core/src/server/${f}`);
   const users = ["apps/api/src", "packages/core/src"].flatMap((dir) =>
     readdirSync(path.join(root, dir), { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".ts"))

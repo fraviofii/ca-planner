@@ -28,6 +28,7 @@
     "dist:linux": "npm run build && npm exec -w ca-planner -- electron-builder --config electron-builder.config.cjs --linux"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@prisma/client": "^6.19.3",
     "@types/node": "^22.0.0",
     "@types/react": "^19.2.18",

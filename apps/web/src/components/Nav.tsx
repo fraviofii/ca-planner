@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "./AuthGate";
+import { hasAssistants } from "./server-origin";
+
+type Show = "signed-in" | "admin" | "assistants";
 
 interface Item {
   href: string;
   label: string;
-  children?: Array<{ href: string; label: string; show?: "signed-in" | "admin" }>;
+  children?: Array<{ href: string; label: string; show?: Show }>;
 }
 
 const ITEMS: Item[] = [
@@ -21,6 +24,7 @@ const ITEMS: Item[] = [
     children: [
       { href: "/configuracoes/categorias", label: "Categorias" },
       { href: "/configuracoes/conexoes", label: "Conexões" },
+      { href: "/configuracoes/assistentes", label: "Assistentes de IA", show: "assistants" },
       { href: "/configuracoes/conta", label: "Minha conta", show: "signed-in" },
       { href: "/configuracoes/usuarios", label: "Usuários", show: "admin" },
     ],
@@ -30,7 +34,7 @@ const ITEMS: Item[] = [
 export function Nav() {
   const pathname = usePathname();
   const { user } = useAuth();
-  const visible = (show?: "signed-in" | "admin") => !show || (show === "admin" ? user?.role === "ADMIN" : Boolean(user));
+  const visible = (show?: Show) => !show || (show === "assistants" ? hasAssistants() : show === "admin" ? user?.role === "ADMIN" : Boolean(user));
   // Quem tem subitens só acende no próprio caminho: o destaque fica com o subitem aberto.
   const isActive = (href: string, exact: boolean) => (exact || href === "/" ? pathname === href : pathname.startsWith(href));
 

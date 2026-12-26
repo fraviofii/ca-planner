@@ -6,40 +6,26 @@
  */
 
 import type { Db } from "./db";
-import { dateToDay, dayToDate } from "../dates";
-import { occurrencesBetween } from "../plan";
-import { planIncludes, ruleOf, toOccurrence } from "./plan-server";
+import { dateToDay } from "../dates";
+import { occurrencesIn } from "./plan-server";
 import { matchPlan, occurrenceKey, type MatchedPlan, type MatchOccurrence, type MatchTransaction } from "../plan-match";
-import type { PlanOptionDto } from "../client";
+import type { PlanOccurrenceDto, PlanOptionDto } from "../client";
 
 export type PlanOccurrence = MatchOccurrence & { accountName: string | null };
 
-/** Todas as ocorrências previstas entre `from` e `to` (inclusive), já com exceções aplicadas. */
-export async function loadPlanOccurrences(db: Db, from: string, to: string): Promise<PlanOccurrence[]> {
-  const items = await db.planItem.findMany({
-    where: { startDay: { lte: dayToDate(to) }, OR: [{ endDay: null }, { endDay: { gte: dayToDate(from) } }] },
-    include: { ...planIncludes, exceptions: { where: { day: { gte: dayToDate(from), lte: dayToDate(to) } }, include: planIncludes } },
-  });
+/** O que o casamento precisa saber de uma ocorrência. */
+export const toMatchable = (o: PlanOccurrenceDto): PlanOccurrence => ({
+  itemId: o.itemId,
+  day: o.day,
+  amountCents: o.amountCents,
+  accountId: o.accountId,
+  accountName: o.account?.name ?? null,
+  description: o.description,
+});
 
-  const occurrences: PlanOccurrence[] = [];
-  for (const item of items) {
-    const rule = ruleOf(item);
-    const byDay = new Map(item.exceptions.map((e) => [dateToDay(e.day), e]));
-    for (const day of occurrencesBetween(rule, from, to)) {
-      const ex = byDay.get(day) ?? null;
-      if (ex?.skipped) continue;
-      const occ = toOccurrence(item, ex, day, rule);
-      occurrences.push({
-        itemId: item.id,
-        day,
-        amountCents: occ.amountCents,
-        accountId: occ.accountId,
-        accountName: occ.account?.name ?? null,
-        description: occ.description,
-      });
-    }
-  }
-  return occurrences;
+/** As ocorrências previstas no período, prontas para o casamento. */
+export async function loadPlanOccurrences(db: Db, from: string, to: string): Promise<PlanOccurrence[]> {
+  return (await occurrencesIn(db, from, to)).map((o) => toMatchable(o.occurrence));
 }
 
 /**

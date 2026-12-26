@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/components/AuthGate";
-import { api, type CategoryGroupDto, type ConnectionDto } from "@ca-planner/core/client";
+import { hasAssistants } from "@/components/server-origin";
+import { api, type AssistantsResponse, type CategoryGroupDto, type ConnectionDto } from "@ca-planner/core/client";
 
 interface Option {
   href: string;
@@ -16,6 +17,7 @@ export default function SettingsPage() {
   const { user } = useAuth();
   const [categories, setCategories] = useState<{ groups: number; categories: number } | null>(null);
   const [connections, setConnections] = useState<{ connections: number; accounts: number } | null>(null);
+  const [assistants, setAssistants] = useState<AssistantsResponse | null>(null);
 
   useEffect(() => {
     api<{ groups: CategoryGroupDto[] }>("/api/categories")
@@ -24,6 +26,7 @@ export default function SettingsPage() {
     api<{ connections: ConnectionDto[] }>("/api/connections")
       .then((r) => setConnections({ connections: r.connections.length, accounts: r.connections.reduce((s, c) => s + c.accounts.length, 0) }))
       .catch(() => {});
+    if (hasAssistants()) api<AssistantsResponse>("/api/assistants").then(setAssistants).catch(() => {});
   }, []);
 
   const options: Option[] = [
@@ -40,6 +43,14 @@ export default function SettingsPage() {
       detail: connections && `${connections.connections} conexão(ões) · ${connections.accounts} conta(s)`,
     },
   ];
+  if (hasAssistants()) {
+    options.push({
+      href: "/configuracoes/assistentes",
+      label: "Assistentes de IA",
+      description: "Deixar o Claude ou outro assistente consultar as suas finanças, só para leitura.",
+      detail: assistants && (assistants.enabled ? `${assistants.keys.length} conexão(ões)` : "Desligado"),
+    });
+  }
   if (user) {
     options.push({ href: "/configuracoes/conta", label: "Minha conta", description: "Trocar a senha e ver onde você está conectado.", detail: user.email });
   }

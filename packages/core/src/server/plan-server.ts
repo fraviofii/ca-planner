@@ -2,9 +2,9 @@
 
 import type { Db } from "./db";
 import { OperationError } from "./operation-error";
-import { currentMonth, dateToDay, isValidDay } from "../dates";
+import { currentMonth, dateToDay, dayToDate, isValidDay } from "../dates";
 import type { PlanOccurrenceDto } from "../client";
-import { hasOccurrenceOn, type PaymentType, type PlanRule, type PlanStatus, type Recurrence } from "../plan";
+import { hasOccurrenceOn, occurrencesBetween, type PaymentType, type PlanRule, type PlanStatus, type Recurrence } from "../plan";
 
 /** Recusa categoria ou conta que não existam. */
 export async function checkRefs(db: Db, categoryId: string | null, accountId: string | null): Promise<void> {
@@ -79,6 +79,25 @@ function overridesValues(item: PlanItemShape, ex: PlanValues): boolean {
   );
 }
 
+/** Todas as ocorrências previstas entre `from` e `to` (inclusive), com as exceções aplicadas. */
+export async function occurrencesIn(db: Db, from: string, to: string): Promise<Array<{ occurrence: PlanOccurrenceDto; groupOrder: number }>> {
+  const items = await db.planItem.findMany({
+    where: { startDay: { lte: dayToDate(to) }, OR: [{ endDay: null }, { endDay: { gte: dayToDate(from) } }] },
+    include: { ...planIncludes, exceptions: { where: { day: { gte: dayToDate(from), lte: dayToDate(to) } }, include: planIncludes } },
+  });
+
+  const out = [];
+  for (const item of items) {
+    const rule = ruleOf(item);
+    const byDay = new Map(item.exceptions.map((e) => [dateToDay(e.day), e]));
+    for (const day of occurrencesBetween(rule, from, to)) {
+      const ex = byDay.get(day) ?? null;
+      if (!ex?.skipped) out.push({ occurrence: toOccurrence(item, ex, day, rule), groupOrder: groupSortOrder(item, ex) });
+    }
+  }
+  return out;
+}
+
 /** Carrega o item e confere que o dia pedido é mesmo uma ocorrência dele, no mês corrente. */
 export async function loadOccurrence(db: Db, id: string, day: unknown) {
   if (!isValidDay(day)) throw new OperationError("Dia deve ser AAAA-MM-DD.");
@@ -94,6 +113,6 @@ export async function loadOccurrence(db: Db, id: string, day: unknown) {
 }
 
 /** Ordem do grupo da categoria efetiva — usada só para ordenar a quebra por categoria. */
-export function groupSortOrder(item: PlanItemShape, ex: PlanValues | null): number {
+function groupSortOrder(item: PlanItemShape, ex: PlanValues | null): number {
   return (ex ?? item).category?.group.sortOrder ?? 9999;
 }

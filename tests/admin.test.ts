@@ -111,6 +111,7 @@ describe("import-db", () => {
 describe("backup e restore", () => {
   it("copia com o banco em uso e volta ao estado da cópia, com o servidor ainda aberto", async () => {
     await prisma.session.create({ data: { userId: "ana", tokenHash: "h" } });
+    await prisma.assistantKey.create({ data: { userId: "ana", name: "x", tokenHash: "h", expiresAt: new Date("2099-01-01") } });
     const file = path.join(dir, `b-${Date.now()}.db`);
     const b = await run(["backup", "--out", file]);
     expect(b).toMatchObject({ code: 0, err: "" });
@@ -124,6 +125,7 @@ describe("backup e restore", () => {
     // Este processo está com o banco aberto desde o começo, como o servidor estaria.
     expect((await prisma.user.findMany({ orderBy: { id: "asc" } })).map((u) => u.id)).toEqual(["ana", "beto"]);
     expect(await prisma.session.count()).toBe(0);
+    expect(await prisma.assistantKey.count()).toBe(0);
     const saved = readdirSync(path.dirname(LIVE)).find((f) => f.includes("antes-de-restaurar"))!;
     expect(query(path.join(path.dirname(LIVE), saved), `SELECT id FROM "User" ORDER BY id`).map((u) => u.id)).toEqual(["beto", "depois"]);
   });

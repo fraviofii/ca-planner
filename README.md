@@ -153,6 +153,10 @@ sincronizada, a conta é reconhecida e vinculada.
 - **Conexões** — cadastro de itens da Pluggy, sincronização por período (uma ou todas),
   contas de cada conexão (ativar/ignorar), importação de JSON e um registro da sessão.
 
+- **Assistentes de IA** — no servidor, uma chave por assistente deixa o Claude Code (ou outro
+  que fale MCP) consultar as finanças de quem a criou, só para leitura. Nasce desligado; ver
+  [docs/servidor.md](docs/servidor.md#assistentes-de-ia).
+
 ## Modo servidor
 
 ```bash
@@ -185,7 +189,8 @@ números de `packages/core/src/api-version.json`.
 Todo registro tem dono (`userId`). As rotas não usam o Prisma direto: `withUser`
 (`apps/api/src/with-user.ts`) entrega um cliente preso a um usuário
 (`packages/core/src/server/db.ts`), que filtra cada consulta e recusa o que não conhece.
-Tabela nova precisa de uma regra lá; rota nova, de um caso em `tests/isolation.test.ts`.
+Tabela nova precisa de uma regra lá; rota nova, de um caso em `tests/isolation.test.ts`. O mesmo
+vale para as ferramentas dos assistentes de IA (`packages/core/src/server/assistant/tools.ts`).
 No app de desktop há um usuário só, o `local`, e ele nunca aparece.
 
 ## Decisões da v1

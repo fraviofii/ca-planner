@@ -4,12 +4,17 @@
  *  - withUser: os dados de quem pediu. Recebe um banco que só enxerga essa pessoa.
  *  - withAccount: a própria conta (senha, sessões); só existe com login.
  *  - withAdmin: contas dos outros; só para administradores, e sem acesso a finanças.
+ *  - withManager: o que vale para a instalação inteira; administradores, ou a única pessoa do
+ *    app de desktop.
+ *  - withAssistant: um assistente de IA, com a chave de uma pessoa. Só /api/mcp.
  *  - publicRoute: antes de entrar (login, link de senha).
  *
  * Um teste confere que nenhuma rota ficou de fora e qual é o nível de cada uma.
  */
+import { assistantsEnabled, readAssistant, type Assistant } from "@ca-planner/core/server/auth/assistants";
 import { AccountError } from "@ca-planner/core/server/auth/error";
 import { OperationError } from "@ca-planner/core/server/operation-error";
+import { allowAssistant } from "@ca-planner/core/server/auth/limiter";
 import { isLoopbackRequest, isSameOrigin } from "@ca-planner/core/server/auth/origin";
 import { readSession, type AuthUser } from "@ca-planner/core/server/auth/sessions";
 import { dbFor, type Db } from "@ca-planner/core/server/db";
@@ -17,7 +22,7 @@ import { isLocalMode } from "@ca-planner/core/server/mode";
 import { localUserId } from "@ca-planner/core/server/owner";
 
 type Context<P> = { params: Promise<P> };
-export type Access = "user" | "account" | "admin" | "public";
+export type Access = "user" | "account" | "admin" | "assistant" | "public";
 
 const ACCESS = Symbol.for("ca-planner.access");
 
@@ -27,7 +32,7 @@ const fail = (status: number, error: string) => Response.json({ error }, { statu
  * O erro no registro do servidor, sem dados de ninguém: o Prisma põe na mensagem o registro
  * inteiro que tentou gravar, entre a primeira linha e o motivo.
  */
-function logError(req: Request, e: unknown) {
+export function logError(req: Request, e: unknown) {
   const error = e instanceof Error ? e : new Error(String(e));
   const lines = error.message.split("\n").filter((l) => l.trim());
   const message = error.name.startsWith("PrismaClient") && lines.length > 1 ? `${lines[0]} … ${lines.at(-1)}` : error.message;
@@ -61,10 +66,10 @@ function route<P>(access: Access, handler: (req: Request, ctx: Context<P>) => Pr
 const signedOut = () => fail(401, "Entre para continuar.");
 const noAccounts = () => fail(404, "Sem login, não há contas de usuário.");
 
-export function withUser<P = Record<string, never>>(handler: (db: Db, req: Request, ctx: Context<P> & { userId: string }) => Promise<Response>) {
+export function withUser<P = Record<string, never>>(handler: (db: Db, req: Request, ctx: Context<P> & { userId: string; sessionId: string | null }) => Promise<Response>) {
   return route<P>("user", async (req, { params }) => {
-    const userId = isLocalMode() ? await localUserId() : (await readSession(req))?.id;
-    return userId ? handler(dbFor(userId), req, { params, userId }) : signedOut();
+    const user = isLocalMode() ? { id: await localUserId(), sessionId: null } : await readSession(req);
+    return user ? handler(dbFor(user.id), req, { params, userId: user.id, sessionId: user.sessionId }) : signedOut();
   });
 }
 
@@ -82,6 +87,27 @@ export function withAdmin<P = Record<string, never>>(handler: (user: AuthUser, r
     const user = await readSession(req);
     if (!user) return signedOut();
     return user.role === "ADMIN" ? handler(user, req, ctx) : fail(403, "Só para administradores.");
+  });
+}
+
+export function withManager(handler: (req: Request) => Promise<Response>) {
+  const admin = withAdmin((_user, req) => handler(req));
+  const local = route<Record<string, never>>("admin", handler);
+  return Object.assign((req: Request, ctx: Context<Record<string, never>>) => (isLocalMode() ? local : admin)(req, ctx), { [ACCESS]: "admin" as const });
+}
+
+/** Só a chave conta: um cookie de sessão não abre esta porta, nem a chave abre as outras. */
+export function withAssistant(handler: (db: Db, req: Request, assistant: Assistant) => Promise<Response>) {
+  return route<Record<string, never>>("assistant", async (req) => {
+    const assistant = await readAssistant(req);
+    if (!assistant) {
+      const resp = fail(401, "Chave inválida, vencida ou revogada. Crie outra em Configurações › Assistentes de IA.");
+      resp.headers.set("WWW-Authenticate", "Bearer");
+      return resp;
+    }
+    if (!(await assistantsEnabled())) return fail(403, "O acesso de assistentes de IA está desligado neste CA Planner.");
+    if (!allowAssistant(assistant.keyId)) return fail(429, "Pedidos demais. Espere alguns minutos.");
+    return handler(dbFor(assistant.userId), req, assistant);
   });
 }
 

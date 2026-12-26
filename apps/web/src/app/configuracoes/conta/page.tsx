@@ -90,7 +90,7 @@ export default function AccountPage() {
           <button className="btn btn-primary" type="submit" disabled={busy}>
             Trocar a senha
           </button>
-          {done && <p className="text-sm text-emerald-700">Senha trocada. As outras sessões foram encerradas.</p>}
+          {done && <p className="text-sm text-emerald-700">Senha trocada. As outras sessões foram encerradas e as conexões de assistentes de IA, revogadas.</p>}
         </form>
 
         <section className="card">

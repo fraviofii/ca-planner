@@ -35,6 +35,7 @@ model User {
   planItems      PlanItem[]
   sessions       Session[]
   tokens         PasswordToken[]
+  assistantKeys  AssistantKey[]
 }
 
 /// Uma entrada num navegador. O token só existe no cookie; aqui fica o hash dele.
@@ -63,6 +64,29 @@ model PasswordToken {
   createdAt DateTime  @default(now())
 
   @@index([userId])
+}
+
+/// Chave com que um assistente de IA lê as finanças de uma pessoa, por /api/mcp. A chave só
+/// aparece uma vez, quando é criada; aqui fica o hash dela.
+model AssistantKey {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+}
+
+/// Configurações do servidor inteiro, que só administradores mudam. As de cada pessoa ficam
+/// em Setting.
+model ServerSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }
 
 /// Uma conexão banco↔usuário na Pluggy (um "item"). Um item pode ter várias contas.

@@ -13,6 +13,7 @@ import { isIPv6 } from "node:net";
 const WINDOW_MS = 15 * 60_000;
 const PER_ACCOUNT = 10;
 const PER_ADDRESS = 30;
+const PER_ASSISTANT = 300;
 const MAX_ENTRIES = 20_000;
 
 const attempts = new Map<string, { count: number; since: number }>();
@@ -57,6 +58,9 @@ export function allowAttempt(req: Request, email: string): boolean {
 export function clearAttempts(email: string) {
   attempts.delete(accountKey(email));
 }
+
+/** Um assistente em laço não pode ocupar o servidor; uma conversa normal nem chega perto. */
+export const allowAssistant = (keyId: string) => hit(`assistente:${keyId}`, PER_ASSISTANT);
 
 export function resetLimiter() {
   attempts.clear();
