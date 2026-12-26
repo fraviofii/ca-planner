@@ -12,6 +12,7 @@ COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/desktop/package.json apps/desktop/
+COPY apps/bridge/package.json apps/bridge/
 COPY packages/core/package.json packages/core/
 COPY prisma/schema.prisma prisma/
 RUN case "$TARGETARCH" in \

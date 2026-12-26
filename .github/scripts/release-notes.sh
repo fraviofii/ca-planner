@@ -36,16 +36,18 @@ echo
 echo "## Instaladores"
 echo
 echo "**CA Planner** funciona sozinho, com os dados no seu computador. **CA Planner Connect**"
-echo "usa os dados de um servidor CA Planner (\`docs/servidor.md\`)."
+echo "usa os dados de um servidor CA Planner (\`docs/servidor.md\`). A **extensão do Claude"
+echo "Desktop** deixa o Claude consultar esse servidor (\`docs/assistentes.md\`)."
 echo
 echo "| Aplicativo | Sistema | Arquivo |"
 echo "|---|---|---|"
 for f in "$DIST"/*; do
   name="$(basename "$f")"
-  case "$name" in *Connect*) app="CA Planner Connect" ;; *) app="CA Planner" ;; esac
+  case "$name" in *.mcpb) app="Extensão do Claude Desktop" ;; *Connect*) app="CA Planner Connect" ;; *) app="CA Planner" ;; esac
   case "$name" in
     *.dmg)      echo "| $app | macOS (Apple Silicon) | \`$name\` |" ;;
     *.exe)      echo "| $app | Windows (64 bits) | \`$name\` |" ;;
+    *.mcpb)     echo "| $app | Windows, macOS e Linux | \`$name\` |" ;;
     *.AppImage) echo "| $app | Linux (64 bits) | \`$name\` |" ;;
   esac
 done

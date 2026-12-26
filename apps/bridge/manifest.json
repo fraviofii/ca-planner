@@ -1,0 +1,45 @@
+{
+  "manifest_version": "0.3",
+  "name": "ca-planner",
+  "display_name": "CA Planner",
+  "version": "0.0.0",
+  "description": "Consulta as suas finanças num servidor CA Planner, só para leitura.",
+  "long_description": "Liga o Claude Desktop ao servidor CA Planner da sua casa: saldos, transações, gastos por categoria, planejamento, fluxo de caixa e próximos pagamentos. Só leitura.\n\nCrie a chave no CA Planner, em Configurações › Assistentes de IA. O computador precisa alcançar o servidor, por exemplo pela VPN.\n\nO que o Claude lê é enviado à Anthropic.",
+  "author": { "name": "Flavio de Castro Alves Filho" },
+  "repository": { "type": "git", "url": "https://github.com/fraviofii/ca-planner" },
+  "documentation": "https://github.com/fraviofii/ca-planner/blob/main/docs/assistentes.md",
+  "license": "MIT",
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.cjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.cjs"],
+      "env": {
+        "CA_PLANNER_URL": "${user_config.url}",
+        "CA_PLANNER_KEY": "${user_config.key}"
+      }
+    }
+  },
+  "tools": [],
+  "user_config": {
+    "url": {
+      "type": "string",
+      "title": "Endereço do servidor",
+      "description": "O mesmo que você abre no navegador, por exemplo http://192.168.0.10:3000.",
+      "required": true
+    },
+    "key": {
+      "type": "string",
+      "title": "Chave de acesso",
+      "description": "Criada no CA Planner, em Configurações › Assistentes de IA. Começa com caplanner_.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"],
+    "runtimes": { "node": ">=20.0.0" }
+  }
+}

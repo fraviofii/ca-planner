@@ -45,6 +45,22 @@ jobs:
       - run: docker build -t ghcr.io/fraviofii/ca-planner:smoke .
       - run: bash scripts/docker-smoke.sh
 
+  bridge:
+    name: Extensão do Claude Desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest] # no Linux ela roda com os outros testes
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run tests/bridge.test.ts
+
   package:
     name: Empacotar ${{ contains(matrix.config, 'connect') && 'Connect' || 'autônomo' }} (${{ matrix.os }})
     strategy:

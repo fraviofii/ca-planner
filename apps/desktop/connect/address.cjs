@@ -48,7 +48,7 @@ async function checkHttp(origin, lookup) {
     }
   }
   if (!addresses.length || !addresses.every(isPrivateIp)) {
-    throw new ConnectError("Este endereço é da internet e não usa https: sua senha poderia ser lida no caminho. Peça o endereço https a quem cuida do servidor.");
+    throw new ConnectError("Este endereço é da internet e não usa https: sua senha ou chave poderia ser lida no caminho. Peça o endereço https a quem cuida do servidor.");
   }
 }
 

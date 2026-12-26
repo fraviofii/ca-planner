@@ -8,6 +8,7 @@ import { hasAssistants, serverOrigin } from "@/components/server-origin";
 
 const DAY = 86_400_000;
 const WARN_DAYS = 14;
+const EXTENSION = "https://github.com/fraviofii/ca-planner/releases/latest/download/CA-Planner.mcpb";
 const date = (iso: string) => new Date(iso).toLocaleDateString("pt-BR");
 const when = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
@@ -17,7 +18,7 @@ export default function AssistantsPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ name: "", days: 90 });
-  const [created, setCreated] = useState<{ name: string; token: string; url: string } | null>(null);
+  const [created, setCreated] = useState<{ name: string; token: string; server: string } | null>(null);
 
   const load = useCallback(async () => setData(await api<AssistantsResponse>("/api/assistants")), []);
   useEffect(() => {
@@ -50,9 +51,9 @@ export default function AssistantsPage() {
   const create = (e: React.FormEvent) => {
     e.preventDefault();
     run(async () => {
-      const url = `${await serverOrigin()}/api/mcp`;
+      const server = await serverOrigin();
       const { key } = await api<{ key: string }>("/api/assistants", { method: "POST", body: JSON.stringify(form) });
-      setCreated({ name: form.name, token: key, url });
+      setCreated({ name: form.name, token: key, server });
       setForm({ ...form, name: "" });
     });
   };
@@ -109,7 +110,7 @@ export default function AssistantsPage() {
 
       {data?.enabled && (
         <form className="card grid items-end gap-3 md:grid-cols-[1fr_auto_auto]" onSubmit={create}>
-          <Field label="Nome da conexão" name="name" required maxLength={60} placeholder="Claude Code no notebook" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <Field label="Nome da conexão" name="name" required maxLength={60} placeholder="Claude Desktop no notebook" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <label className="block text-sm">
             <span className="mb-1 block font-medium">Validade</span>
             <select className="input" value={form.days} onChange={(e) => setForm({ ...form, days: Number(e.target.value) })}>
@@ -160,7 +161,7 @@ function Expiry({ iso }: { iso: string }) {
 }
 
 /** `key` é um nome reservado do React, daí `token`. */
-function Created({ name, token, url, onClose }: { name: string; token: string; url: string; onClose: () => void }) {
+function Created({ name, token, server, onClose }: { name: string; token: string; server: string; onClose: () => void }) {
   return (
     <section className="card space-y-3 border-sky-300 bg-sky-50 text-sm">
       <div className="flex items-center justify-between gap-2">
@@ -171,10 +172,26 @@ function Created({ name, token, url, onClose }: { name: string; token: string; u
       </div>
       <p>Ela só aparece agora. Se perder, revogue e crie outra.</p>
       <CopyField label="Chave" value={token} />
-      <p>No Claude Code, rode num terminal do computador onde ele está:</p>
-      <CopyField label="Comando do Claude Code" value={`claude mcp add --scope user --transport http ca-planner ${url} --header "Authorization: Bearer ${token}"`} />
+      <h3 className="font-semibold">Claude Desktop</h3>
+      <ol className="list-decimal space-y-1 pl-5">
+        <li>
+          Baixe a{" "}
+          <a className="text-sky-700 hover:underline" href={EXTENSION} target="_blank" rel="noreferrer">
+            extensão do CA Planner
+          </a>{" "}
+          no computador onde ele está. Serve para Windows, macOS e Linux.
+        </li>
+        <li>No Claude Desktop, abra Configurações › Extensões › Configurações avançadas › Instalar extensão e escolha o arquivo.</li>
+        <li>Preencha a chave acima e este endereço:</li>
+      </ol>
+      <CopyField label="Endereço do servidor" value={server} />
+
+      <h3 className="font-semibold">Claude Code</h3>
+      <p>Rode num terminal do computador onde ele está:</p>
+      <CopyField label="Comando do Claude Code" value={`claude mcp add --scope user --transport http ca-planner ${server}/api/mcp --header "Authorization: Bearer ${token}"`} />
+
       <p>
-        Outro assistente que fale MCP por HTTP: endereço <code className="font-mono text-xs">{url}</code>, cabeçalho{" "}
+        Outro assistente que fale MCP por HTTP: endereço <code className="font-mono text-xs">{server}/api/mcp</code>, cabeçalho{" "}
         <code className="font-mono text-xs">Authorization: Bearer</code> e a chave.
       </p>
     </section>
