@@ -253,6 +253,21 @@ export interface UserDto {
   lastSeenAt: string | null;
 }
 
+export interface AssistantKeyDto {
+  id: string;
+  name: string;
+  createdAt: string;
+  expiresAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface AssistantsResponse {
+  enabled: boolean;
+  /** Validades possíveis para uma chave nova, em dias. */
+  days: number[];
+  keys: AssistantKeyDto[];
+}
+
 export interface SessionDto {
   id: string;
   userAgent: string | null;

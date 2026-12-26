@@ -65,6 +65,7 @@ export async function changePassword(userId: string, current: string, next: unkn
     if (changed.count !== 1) throw new AccountError("A senha mudou enquanto isso. Entre de novo.", 409);
     await tx.session.deleteMany({ where: { userId, id: { not: keepSessionId } } });
     await tx.passwordToken.deleteMany({ where: { userId } });
+    await tx.assistantKey.deleteMany({ where: { userId } });
   });
 }
 
@@ -123,6 +124,7 @@ export async function redeemLink(token: unknown, input: { password?: unknown; na
         const updated = await tx.user.updateMany({ where: { id: link.userId!, disabledAt: null }, data: { passwordHash } });
         if (updated.count !== 1) throw new AccountError(BAD_LINK, 410);
         await tx.session.deleteMany({ where: { userId: link.userId! } });
+        await tx.assistantKey.deleteMany({ where: { userId: link.userId! } });
         return { id: link.userId!, email, passwordHash };
       });
     } catch (e) {
@@ -221,7 +223,9 @@ export function updateUser(id: string, input: { name?: unknown; role?: unknown; 
     if (data.role === "USER" || data.disabledAt) await requireAnotherAdmin(id);
     await prisma.$transaction([
       prisma.user.update({ where: { id }, data }),
-      ...(data.disabledAt ? [prisma.session.deleteMany({ where: { userId: id } }), prisma.passwordToken.deleteMany({ where: { userId: id } })] : []),
+      ...(data.disabledAt
+        ? [prisma.session.deleteMany({ where: { userId: id } }), prisma.passwordToken.deleteMany({ where: { userId: id } }), prisma.assistantKey.deleteMany({ where: { userId: id } })]
+        : []),
     ]);
   });
 }

@@ -92,9 +92,9 @@ const commands: Record<string, (o: { file?: string; user?: string; out?: string;
     const source = need(file, "--file");
     await withTemp(async (dir) => {
       const copy = await prepare(source, dir);
-      // Sessões e links de senha da época não voltam: todos entram de novo.
+      // Sessões, links de senha e chaves de assistentes da época não voltam: podem ter sido revogados.
       const db = new DatabaseSync(copy);
-      db.exec(`DELETE FROM "Session"; DELETE FROM "PasswordToken";`);
+      db.exec(`DELETE FROM "Session"; DELETE FROM "PasswordToken"; DELETE FROM "AssistantKey";`);
       db.close();
       const before = datedFile(`${live}.antes-de-restaurar`);
       if (await stat(live).catch(() => null)) {

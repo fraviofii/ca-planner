@@ -4,9 +4,11 @@
  */
 import type { Db, Tx } from "../db";
 import { OperationError } from "../operation-error";
-import { addDays, currentMonth, dateToDay, dayToDate, isValidDay, isValidMonth, monthRange } from "../../dates";
-import { hasOccurrenceOn, isPaymentType, isPlanStatus, isRecurrence, occurrencesBetween, statusLocked, STATUS_LOCKED_NOTE, type PlanStatus, type Recurrence } from "../../plan";
-import { checkRefs, groupSortOrder, loadOccurrence, planIncludes, ruleOf, toOccurrence } from "../plan-server";
+import { addDays, currentMonth, dateToDay, dayToDate, isValidDay, isValidMonth, monthRange, shiftMonth, todayDay } from "../../dates";
+import { hasOccurrenceOn, isPaymentType, isPlanStatus, isRecurrence, statusLocked, STATUS_LOCKED_NOTE, type PlanStatus, type Recurrence } from "../../plan";
+import { occurrenceKey } from "../../plan-match";
+import { resolvePlanMatches, toMatchable } from "../plan-match-server";
+import { checkRefs, loadOccurrence, occurrencesIn, planIncludes, ruleOf, toOccurrence } from "../plan-server";
 
 /** Só uma ocorrência, ou ela e as seguintes. */
 export type PlanScope = "one" | "future";
@@ -19,27 +21,7 @@ export async function getMonthPlan(db: Db, month: string) {
   if (!isValidMonth(month)) throw new OperationError("month deve ser AAAA-MM.");
   const { from, to } = monthRange(month);
 
-  const items = await db.planItem.findMany({
-    where: {
-      startDay: { lte: dayToDate(to) },
-      OR: [{ endDay: null }, { endDay: { gte: dayToDate(from) } }],
-    },
-    include: {
-      ...planIncludes,
-      exceptions: { where: { day: { gte: dayToDate(from), lte: dayToDate(to) } }, include: planIncludes },
-    },
-  });
-
-  const occurrences = [];
-  for (const item of items) {
-    const rule = ruleOf(item);
-    const byDay = new Map(item.exceptions.map((e) => [dateToDay(e.day), e]));
-    for (const day of occurrencesBetween(rule, from, to)) {
-      const ex = byDay.get(day) ?? null;
-      if (ex?.skipped) continue;
-      occurrences.push({ ...toOccurrence(item, ex, day, rule), categorySortOrder: groupSortOrder(item, ex) });
-    }
-  }
+  const occurrences = (await occurrencesIn(db, from, to)).map((o) => ({ ...o.occurrence, categorySortOrder: o.groupOrder }));
   occurrences.sort((a, b) => a.day.localeCompare(b.day) || a.description.localeCompare(b.description));
 
   return {
@@ -47,6 +29,39 @@ export async function getMonthPlan(db: Db, month: string) {
     editable: month === currentMonth(),
     occurrences: occurrences.map(({ categorySortOrder: _ignored, ...o }) => o),
     ...aggregate(occurrences),
+  };
+}
+
+/**
+ * O previsto de hoje até `days` dias à frente que ainda não aconteceu: fora o que está
+ * marcado como feito e o que já tem transação (inclusive paga adiantado).
+ */
+export async function listUpcoming(db: Db, days: number) {
+  const today = todayDay();
+  const to = addDays(today, days);
+  // O casamento é um-para-um: começa no mês anterior para uma conta atrasada não tomar a
+  // transação de outra, e para achar o que foi pago antes da hora.
+  const since = `${shiftMonth(today.slice(0, 7), -1)}-01`;
+  const [all, transactions] = await Promise.all([
+    occurrencesIn(db, since, to),
+    db.transaction.findMany({
+      where: { date: { gte: dayToDate(since) }, account: { ignored: false } },
+      select: { id: true, date: true, amountCents: true, accountId: true },
+    }),
+  ]);
+  const occurrences = all.map((o) => o.occurrence);
+  const { doneOccurrences } = await resolvePlanMatches(
+    db,
+    transactions.map((t) => ({ id: t.id, day: dateToDay(t.date), amountCents: t.amountCents, accountId: t.accountId })),
+    occurrences.map(toMatchable),
+    today,
+  );
+  return {
+    from: today,
+    to,
+    occurrences: occurrences
+      .filter((o) => o.day >= today && o.status !== "DONE" && !doneOccurrences.has(occurrenceKey(o.itemId, o.day)))
+      .sort((a, b) => a.day.localeCompare(b.day) || a.description.localeCompare(b.description)),
   };
 }
 

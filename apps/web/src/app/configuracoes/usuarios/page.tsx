@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type UserDto } from "@ca-planner/core/client";
 import { useAuth } from "@/components/AuthGate";
-import { ErrorBox, Field } from "@/components/FormBits";
+import { CopyField, ErrorBox, Field } from "@/components/FormBits";
+import { serverOrigin } from "@/components/server-origin";
 
 const STATUS = {
   ACTIVE: { label: "Ativo", className: "bg-emerald-50 text-emerald-700" },
@@ -13,11 +14,7 @@ const STATUS = {
 
 type IssuedLink = { name: string; url: string; purpose: "INVITE" | "RESET" };
 
-/** No Connect as telas têm um endereço só delas; o link precisa ser o do servidor. */
-async function linkUrl(token: string): Promise<string> {
-  const origin = window.caPlanner?.isConnect ? (await api<{ server: string }>("/connect/state")).server : window.location.origin;
-  return `${origin}/definir-senha#${token}`;
-}
+const linkUrl = async (token: string) => `${await serverOrigin()}/definir-senha#${token}`;
 
 export default function UsersPage() {
   const { user: me } = useAuth();
@@ -225,9 +222,6 @@ export default function UsersPage() {
 }
 
 function LinkBox({ link, onClose }: { link: IssuedLink; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
-  // Fora de https o navegador não deixa copiar por código; o campo selecionado resolve.
-  const copy = () => navigator.clipboard?.writeText(link.url).then(() => setCopied(true), () => {});
   return (
     <div className="card space-y-2 border-sky-300 bg-sky-50">
       <div className="flex items-center justify-between gap-2">
@@ -241,14 +235,7 @@ function LinkBox({ link, onClose }: { link: IssuedLink; onClose: () => void }) {
       <p className="text-sm">
         Entregue este link só a essa pessoa. Ele aparece uma vez, funciona uma vez e vale por {link.purpose === "INVITE" ? "72 horas" : "1 hora"}.
       </p>
-      <div className="flex gap-2">
-        <input className="input flex-1 font-mono text-xs" readOnly aria-label="Link" value={link.url} onFocus={(e) => e.target.select()} />
-        {typeof navigator !== "undefined" && navigator.clipboard && (
-          <button className="btn" onClick={copy}>
-            {copied ? "Copiado" : "Copiar"}
-          </button>
-        )}
-      </div>
+      <CopyField label="Link" value={link.url} />
     </div>
   );
 }

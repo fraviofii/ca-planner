@@ -47,6 +47,31 @@ export async function listTransactions(db: Db, filters: TransactionFilters) {
   };
 }
 
+export const PAGE_SIZE = 100;
+
+/** Uma página da busca. Os totais são da busca inteira, sem as transferências. */
+export async function searchTransactions(db: Db, filters: TransactionFilters, page: number) {
+  const where = transactionWhere(filters);
+  const sum = (amountCents: { gte: number } | { lt: number }) =>
+    db.transaction.aggregate({ where: { AND: [where, { isTransfer: false, amountCents }] }, _sum: { amountCents: true } }).then((r) => r._sum.amountCents ?? 0);
+  const [rows, count, incomeCents, expenseCents] = await Promise.all([
+    db.transaction.findMany({
+      where,
+      orderBy: [{ date: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+      include: {
+        account: { select: { name: true } },
+        category: { select: { id: true, name: true, group: { select: { id: true, name: true } } } },
+      },
+    }),
+    db.transaction.count({ where }),
+    sum({ gte: 0 }),
+    sum({ lt: 0 }),
+  ]);
+  return { rows: rows.map((r) => ({ ...r, day: dateToDay(r.date) })), page, pages: Math.ceil(count / PAGE_SIZE), count, incomeCents, expenseCents };
+}
+
 /** Só o que é da pessoa; o resto vem do banco e a próxima sincronização sobrescreveria. */
 export interface TransactionChanges {
   categoryId?: string | null;

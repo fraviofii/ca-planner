@@ -57,6 +57,38 @@ senha da web. Funciona só com conexão.
   atualizar.
 - Convites e trocas de senha se abrem no navegador.
 
+## Assistentes de IA
+
+O Claude Code, ou outro assistente que fale MCP por HTTP, pode consultar as finanças de uma
+pessoa: saldos, transações, gastos por categoria, planejamento, fluxo de caixa e próximos
+pagamentos. Só leitura; nada é alterado.
+
+1. Um administrador liga o acesso em **Configurações › Assistentes de IA**. Ele nasce
+   desligado, e ligar não dá ao administrador as finanças de ninguém.
+2. Cada pessoa cria ali uma chave para cada assistente, com nome e validade (90 dias, se não
+   mudar). A chave aparece uma vez.
+3. No computador do Claude Code, rode o comando que a página mostra:
+
+   ```bash
+   claude mcp add --scope user --transport http ca-planner http://192.168.0.10:3000/api/mcp \
+     --header "Authorization: Bearer caplanner_…"
+   ```
+
+Depois é só perguntar: "quanto gastei com mercado no mês passado?".
+
+- **O que o assistente lê vai para a empresa que o opera.** Quem não quer isso não cria chave.
+- Descrições de lançamentos são escritas por terceiros e podem trazer texto feito para enganar
+  o assistente. Evite juntar, na mesma conversa, ferramentas que enviam e-mail ou acessam a
+  internet.
+- A chave viaja em cada pedido: use VPN ou HTTPS. O Claude Code a guarda sem cifra na
+  configuração dele, e o comando fica no histórico do terminal.
+- Revogar vale no pedido seguinte. Trocar a senha, desativar a conta ou restaurar um backup
+  apaga as chaves; desligar o acesso só as suspende.
+- Cada chave faz até 300 pedidos a cada 15 minutos.
+- O registro bruto do banco, os números de conta e os ids da Pluggy não são enviados.
+- O assistente precisa alcançar o servidor: os que rodam na nuvem não veem um endereço de casa
+  ou de VPN. O app autônomo ainda não atende assistentes.
+
 ## HTTPS
 
 Com um domínio apontado para a máquina e as portas 80 e 443 abertas, o Caddy obtém e renova
